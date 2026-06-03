@@ -21,17 +21,17 @@
 
 ### 第2步：扩展主题系统
 
-- [ ] DeskFlowConfig.cs 中 Theme 枚举增加：Black, White, Transparent, Acrylic, Mica, LiquidGlass
-- [ ] SettingsPanel 添加 6 个主题单选按钮
-- [ ] 每个主题对应不同的 WindowInterop 效果
-   - Black/White → 纯色背景
-   - Transparent → 透明度
-   - Acrylic → EnableWin10Acrylic
-   - Mica → EnableMica
-   - LiquidGlass → 保留现有的液态玻璃样式
-- [ ] 主题切换后通过事件通知 MainWindow 更新所有窗口
+- [x] DeskFlowConfig.cs 中添加 AppTheme 枚举（6种主题）
+- [x] SettingsPanel 添加 6 个主题单选按钮（3×2 网格）
+- [x] 主题选择保存到配置
+- [x] 主题切换后通过 ThemeManager 应用到所有窗口
+   - ThemeManager: 统一管理6种主题的背景/效果
+   - FloatingCard: OnLoaded 时应用主题
+   - DockBar: OnLoaded 时应用主题
+   - SettingsPanel: 打开和保存时应用主题
+   - WindowInterop: 添加 DisableBackdrop 方法
 
-**验证：** 切换到每个主题都能看到正确效果
+**验证：** ✅ 6种主题可切换并实际改变窗口外观
 
 ### 第3步：控制面板功能对接
 

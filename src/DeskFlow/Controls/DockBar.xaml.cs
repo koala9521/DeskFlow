@@ -79,10 +79,12 @@ public partial class DockBar : Window, INotifyPropertyChanged
     {
         _windowHandle = new WindowInteropHelper(this).Handle;
 
-        // 设置毛玻璃效果
-        WindowInterop.EnableBestBackdrop(_windowHandle, acrylic: true);
-        WindowInterop.SetRoundCorners(_windowHandle, small: false);
+        // 应用当前主题
+        var configService = new ConfigService();
+        var config = configService.Load();
+        ThemeManager.ApplyTheme(this, config.Settings.ThemeEnum);
 
+        WindowInterop.SetRoundCorners(_windowHandle, small: false);
         RepositionWindow();
     }
 

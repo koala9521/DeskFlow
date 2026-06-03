@@ -102,11 +102,10 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
     {
         _windowHandle = new WindowInteropHelper(this).Handle;
 
-        // 毛玻璃效果
-        if (_model.Acrylic)
-        {
-            WindowInterop.EnableBestBackdrop(_windowHandle, acrylic: true);
-        }
+        // 应用当前主题
+        var config = _configService.Load();
+        ThemeManager.ApplyTheme(this, config.Settings.ThemeEnum);
+
         WindowInterop.SetRoundCorners(_windowHandle, small: false);
         WindowInterop.SetTopmost(_windowHandle, true);
 

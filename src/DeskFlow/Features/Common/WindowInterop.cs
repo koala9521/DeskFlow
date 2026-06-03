@@ -137,6 +137,14 @@ public static class WindowInterop
         }
     }
 
+    /// <summary>关闭 DWM 背景效果，恢复纯色背景</summary>
+    public static void DisableBackdrop(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        int backdrop = DWMSBT_AUTO;
+        DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+    }
+
     #endregion
 
     #region 窗口圆角

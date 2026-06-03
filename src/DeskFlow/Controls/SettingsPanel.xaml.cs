@@ -1,4 +1,5 @@
 using DeskFlow.Features.Cards.Models;
+using DeskFlow.Features.Common;
 using DeskFlow.Features.Settings;
 using Microsoft.Win32;
 using System.Windows.Controls.Primitives;
@@ -76,7 +77,11 @@ public partial class SettingsPanel : Window
         SaveBtn.Click += (_, _) => { ApplySettings(); };
 
         // ===== XAML 初始化完成后加载数据 =====
-        Loaded += (_, _) => ReloadAll();
+        Loaded += (_, _) =>
+        {
+            ReloadAll();
+            ThemeManager.ApplyTheme(this, _config.Settings.ThemeEnum);
+        };
     }
 
     #region 导航
@@ -281,7 +286,13 @@ public partial class SettingsPanel : Window
 
     private void ApplySettings()
     {
+        // 保存配置
         _configService.Save(_config);
+
+        // 应用主题到当前窗口
+        ThemeManager.ApplyTheme(this, _config.Settings.ThemeEnum);
+
+        // 通知 MainWindow 更新所有窗口
         _onApply?.Invoke(_config);
         StatusText.Text = "✅ 设置已保存";
     }
