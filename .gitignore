@@ -1,0 +1,29 @@
+## .NET
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+*.user
+*.suo
+*.vs/
+.vscode/
+
+## IDE
+.idea/
+*.swp
+*.swo
+*~
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Build
+packages/
+*.nupkg
+
+## Secrets
+appsettings.local.json
+*.local.*
+.env

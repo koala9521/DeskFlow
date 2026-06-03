@@ -1,0 +1,178 @@
+<Window x:Class="DeskFlow.Controls.FloatingCard"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource CardWindowStyle}"
+        Title="FloatingCard">
+
+    <Border
+        x:Name="CardBorder"
+        CornerRadius="16"
+        Background="#B81E1E2D"
+        BorderBrush="{StaticResource BorderBrush}"
+        BorderThickness="1"
+        Margin="0"
+        Effect="{Binding CardShadow}">
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <!-- 标题栏 -->
+                <RowDefinition Height="36" />
+                <!-- 绑定路径提示（目标收纳盒专用） -->
+                <RowDefinition Height="Auto" />
+                <!-- 内容区域 -->
+                <RowDefinition Height="*" />
+                <!-- 底部操作栏 -->
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- ========== 标题栏 ========== -->
+            <Border
+                Grid.Row="0"
+                Background="Transparent"
+                MouseLeftButtonDown="OnTitleBarMouseDown"
+                MouseMove="OnTitleBarMouseMove"
+                CornerRadius="16,16,0,0"
+                Padding="8,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 卡片图标 -->
+                    <TextBlock
+                        Grid.Column="0"
+                        Text="{Binding DisplayIcon}"
+                        FontSize="14"
+                        VerticalAlignment="Center" />
+
+                    <!-- 卡片名称（可双击折叠） -->
+                    <TextBlock
+                        Grid.Column="1"
+                        Text="{Binding CardName, FallbackValue='收纳盒'}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource TextPrimaryBrush}"
+                        VerticalAlignment="Center"
+                        Margin="6,0,0,0"
+                        TextTrimming="CharacterEllipsis"
+                        MouseLeftButtonDown="OnTitleDoubleClick" />
+
+                    <!-- 标题栏按钮组 -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <!-- 折叠按钮 -->
+                        <Button
+                            Style="{StaticResource TitleButtonStyle}"
+                            Click="OnCollapseClick"
+                            ToolTip="折叠">
+                            <TextBlock Text="{Binding CollapseIcon, FallbackValue='─'}" />
+                        </Button>
+                        <!-- 更多菜单 -->
+                        <Button
+                            Style="{StaticResource TitleButtonStyle}"
+                            Click="OnMenuClick"
+                            ToolTip="更多">
+                            <TextBlock Text="⋯" />
+                        </Button>
+                        <!-- 关闭 -->
+                        <Button
+                            Style="{StaticResource TitleButtonStyle}"
+                            Click="OnCloseClick"
+                            ToolTip="关闭">
+                            <TextBlock Text="✕" Foreground="{StaticResource DangerBrush}" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ========== 绑定路径提示（仅目标收纳盒） ========== -->
+            <Border
+                Grid.Row="1"
+                x:Name="BindPathBar"
+                Visibility="Collapsed"
+                Background="{StaticResource AccentSoftBrush}"
+                Padding="8,2" Height="22">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="📂" FontSize="10" VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="BindPathText"
+                        FontSize="10"
+                        Foreground="{StaticResource TextSecondaryBrush}"
+                        VerticalAlignment="Center"
+                        Margin="4,0,0,0"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+
+            <!-- ========== 内容区域 ========== -->
+            <ScrollViewer
+                Grid.Row="2"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Background="Transparent"
+                Margin="4">
+                <WrapPanel
+                    x:Name="ItemsPanel"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Center"
+                    Margin="4">
+                    <!-- 项目通过代码动态添加 -->
+                </WrapPanel>
+            </ScrollViewer>
+
+            <!-- ========== 底部操作栏 ========== -->
+            <Border
+                Grid.Row="3"
+                Height="32"
+                CornerRadius="0,0,16,16"
+                Background="Transparent"
+                Padding="8,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 添加按钮 -->
+                    <Button
+                        Grid.Column="0"
+                        Style="{StaticResource TitleButtonStyle}"
+                        HorizontalAlignment="Left"
+                        Click="OnAddItemClick"
+                        ToolTip="添加快捷方式">
+                        <TextBlock Text="+" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                    </Button>
+
+                    <!-- 类型标签 -->
+                    <Border
+                        Grid.Column="1"
+                        Background="{StaticResource AccentSoftBrush}"
+                        CornerRadius="6"
+                        Padding="6,2"
+                        Margin="0,0,4,0">
+                        <TextBlock
+                            x:Name="TypeLabel"
+                            FontSize="9"
+                            Foreground="{StaticResource TextSecondaryBrush}" />
+                    </Border>
+
+                    <!-- 缩放把手 -->
+                    <Border
+                        Grid.Column="2"
+                        Width="16"
+                        Cursor="SizeNWSE"
+                        MouseLeftButtonDown="OnResizeStart">
+                        <TextBlock
+                            Text="⟋"
+                            FontSize="14"
+                            Foreground="{StaticResource TextSecondaryBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
