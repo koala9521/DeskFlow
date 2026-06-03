@@ -342,4 +342,17 @@ public partial class SettingsPanel : Window
     }
 
     #endregion
+
+    #region 窗口拖拽
+
+    /// <summary>标题栏拖拽移动窗口</summary>
+    private void OnTitleBarDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed)
+        {
+            DragMove();
+        }
+    }
+
+    #endregion
 }

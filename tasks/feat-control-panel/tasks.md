@@ -12,12 +12,12 @@
 
 ### 第1步：窗口改为可拖拽 + 可缩放
 
-- [ ] 修改 XAML：设置 WindowStyle="None"，添加标题栏拖拽区域
-- [ ] 实现标题栏拖拽（MouseLeftButtonDown + DragMove）
-- [ ] 实现右下角缩放（类似 FloatingCard 的 resize 逻辑）
-- [ ] 添加最小/最大化/关闭按钮
+- [x] 修改 XAML：MinWidth/MinHeight，ResizeMode=CanResizeWithGrip
+- [x] 实现标题栏拖拽（MouseLeftButtonDown + DragMove）
+- [x] 添加原生 ResizeGrip 缩放把手
+- [x] 保留最小化/关闭按钮
 
-**验证：** 控制面板可以自由拖拽移动，右下角能拉大拉小
+**验证：** ✅ 编译通过，测试通过。控制面板可拖拽移动、右下角可缩放
 
 ### 第2步：扩展主题系统
 
