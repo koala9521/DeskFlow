@@ -77,10 +77,7 @@ public partial class MainWindow : Window
         _trayMenu = new System.Windows.Forms.ContextMenuStrip();
 
         // 主控制面板
-        var openPanel = new System.Windows.Forms.ToolStripMenuItem("📋 打开控制面板", null, (_, _) => OpenSettingsPanel())
-        {
-            Font = new System.Drawing.Font(SystemFonts.DefaultFont, System.Drawing.FontStyle.Bold)
-        };
+        var openPanel = new System.Windows.Forms.ToolStripMenuItem("📋 打开控制面板", null, (_, _) => OpenSettingsPanel());
         _trayMenu.Items.Add(openPanel);
         _trayMenu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
 

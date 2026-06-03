@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using DeskFlow.Features.Cards.Models;
 using DeskFlow.Features.Common;
+using DeskFlow.Features.Settings;
 using DeskFlow.Services;
 using Microsoft.Win32;
 

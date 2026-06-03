@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO;
 using DeskFlow.Features.Cards.Models;
+using DeskFlow.Features.Settings;
 
 namespace DeskFlow.Services;
 
