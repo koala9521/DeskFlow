@@ -113,24 +113,57 @@ public partial class SettingsPanel : Window
         )).ToList();
         CardList.ItemsSource = vms;
 
-        // 为每个删除按钮注册事件（DataTemplate 中无法用 x:Name 直接绑定事件）
-        CardList.ItemContainerGenerator.StatusChanged += (_, _) =>
-        {
-            if (CardList.ItemContainerGenerator.Status != GeneratorStatus.ContainersGenerated) return;
-            foreach (var item in CardList.Items)
-            {
-                var container = CardList.ItemContainerGenerator.ContainerFromItem(item) as ContentPresenter;
-                if (container == null) continue;
-                var btn = FindVisualChild<Button>(container, "DeleteCardBtn");
-                if (btn != null)
-                {
-                    btn.Click -= OnDeleteCardClick;
-                    btn.Click += OnDeleteCardClick;
-                }
-            }
-        };
+        // 只绑定一次事件，避免泄漏
+        CardList.ItemContainerGenerator.StatusChanged -= OnCardListGenerated;
+        CardList.ItemContainerGenerator.StatusChanged += OnCardListGenerated;
 
         UpdateStatusBar();
+    }
+
+    /// <summary>卡片列表渲染完成后，为每个按钮注册事件</summary>
+    private void OnCardListGenerated(object? sender, EventArgs e)
+    {
+        if (CardList.ItemContainerGenerator.Status != GeneratorStatus.ContainersGenerated) return;
+
+        foreach (var item in CardList.Items)
+        {
+            var container = CardList.ItemContainerGenerator.ContainerFromItem(item) as ContentPresenter;
+            if (container == null) continue;
+
+            // 删除按钮
+            var deleteBtn = FindVisualChild<Button>(container, "DeleteCardBtn");
+            if (deleteBtn != null)
+            {
+                deleteBtn.Click -= OnDeleteCardClick;
+                deleteBtn.Click += OnDeleteCardClick;
+            }
+
+            // 重命名按钮
+            var renameBtn = FindVisualChild<Button>(container, "RenameCardBtn");
+            if (renameBtn != null)
+            {
+                renameBtn.Click -= OnRenameCardClick;
+                renameBtn.Click += OnRenameCardClick;
+            }
+        }
+    }
+
+    /// <summary>侧边栏项目列表渲染完成后，为移除按钮注册事件</summary>
+    private void OnDockListGenerated(object? sender, EventArgs e)
+    {
+        if (DockItemList.ItemContainerGenerator.Status != GeneratorStatus.ContainersGenerated) return;
+
+        foreach (var item in DockItemList.Items)
+        {
+            var container = DockItemList.ItemContainerGenerator.ContainerFromItem(item) as ContentPresenter;
+            if (container == null) continue;
+            var btn = FindVisualChild<Button>(container, "RemoveDockBtn");
+            if (btn != null)
+            {
+                btn.Click -= OnRemoveDockClick;
+                btn.Click += OnRemoveDockClick;
+            }
+        }
     }
 
     private void LoadDockSettings()
@@ -151,22 +184,9 @@ public partial class SettingsPanel : Window
         ).ToList();
         DockItemList.ItemsSource = vms;
 
-        // 为移除按钮注册事件
-        DockItemList.ItemContainerGenerator.StatusChanged += (_, _) =>
-        {
-            if (DockItemList.ItemContainerGenerator.Status != GeneratorStatus.ContainersGenerated) return;
-            foreach (var item in DockItemList.Items)
-            {
-                var container = DockItemList.ItemContainerGenerator.ContainerFromItem(item) as ContentPresenter;
-                if (container == null) continue;
-                var btn = FindVisualChild<Button>(container, "RemoveDockBtn");
-                if (btn != null)
-                {
-                    btn.Click -= OnRemoveDockClick;
-                    btn.Click += OnRemoveDockClick;
-                }
-            }
-        };
+        // 为非移除按钮注册事件（只绑一次，避免泄漏）
+        DockItemList.ItemContainerGenerator.StatusChanged -= OnDockListGenerated;
+        DockItemList.ItemContainerGenerator.StatusChanged += OnDockListGenerated;
     }
 
     private void LoadAppearance()
@@ -238,6 +258,23 @@ public partial class SettingsPanel : Window
                 ws.Cards.Remove(cardId);
 
             RefreshCardList();
+        }
+    }
+
+    /// <summary>修改卡片名称</summary>
+    private void OnRenameCardClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string cardId)
+        {
+            var card = _config.Cards.FirstOrDefault(c => c.Id == cardId);
+            if (card == null) return;
+
+            var input = new TextInputDialog("重命名卡片", "新名称:", card.Name);
+            if (input.ShowDialog() == true)
+            {
+                card.Name = input.InputText;
+                RefreshCardList();
+            }
         }
     }
 
