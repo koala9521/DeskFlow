@@ -56,6 +56,6 @@ public class ConfigTests
         var config = DeskFlowConfig.CreateDefault();
         Assert.Equal("liquid-dark", config.Settings.Theme);
         Assert.Equal("#8B5CF6", config.Settings.AccentColor);
-        Assert.True(config.Settings.AcrylicEnabled);
+        Assert.Equal("liquid-glass", config.Settings.Theme);
     }
 }

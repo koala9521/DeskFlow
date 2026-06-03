@@ -49,10 +49,12 @@ public partial class SettingsPanel : Window
         AddDockItemBtn.Click += (_, _) => OnAddDockItem();
 
         // 外观
-        ThemeDark.Checked += (_, _) => _config.Settings.Theme = "liquid-dark";
-        ThemeLight.Checked += (_, _) => _config.Settings.Theme = "liquid-light";
-        AcrylicCheck.Checked += (_, _) => _config.Settings.AcrylicEnabled = true;
-        AcrylicCheck.Unchecked += (_, _) => _config.Settings.AcrylicEnabled = false;
+        ThemeBlack.Checked += (_, _) => _config.Settings.Theme = "black";
+        ThemeWhite.Checked += (_, _) => _config.Settings.Theme = "white";
+        ThemeTransparent.Checked += (_, _) => _config.Settings.Theme = "transparent";
+        ThemeAcrylic.Checked += (_, _) => _config.Settings.Theme = "acrylic";
+        ThemeMica.Checked += (_, _) => _config.Settings.Theme = "mica";
+        ThemeLiquidGlass.Checked += (_, _) => _config.Settings.Theme = "liquid-glass";
         OpacitySlider.ValueChanged += (_, e) =>
         {
             var val = (int)e.NewValue;
@@ -164,12 +166,15 @@ public partial class SettingsPanel : Window
 
     private void LoadAppearance()
     {
-        if (_config.Settings.Theme == "liquid-light")
-            ThemeLight.IsChecked = true;
-        else
-            ThemeDark.IsChecked = true;
+        // 根据主题名选中对应的 RadioButton
+        var theme = _config.Settings.Theme;
+        if (theme == "black") ThemeBlack.IsChecked = true;
+        else if (theme == "white") ThemeWhite.IsChecked = true;
+        else if (theme == "transparent") ThemeTransparent.IsChecked = true;
+        else if (theme == "acrylic") ThemeAcrylic.IsChecked = true;
+        else if (theme == "mica") ThemeMica.IsChecked = true;
+        else ThemeLiquidGlass.IsChecked = true; // 默认
 
-        AcrylicCheck.IsChecked = _config.Settings.AcrylicEnabled;
         OpacitySlider.Value = _config.Settings.AcrylicOpacity * 100;
     }
 

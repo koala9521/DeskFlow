@@ -116,18 +116,44 @@ public class DockItem
     public string? Hotkey { get; set; }
 }
 
+/// <summary>应用主题</summary>
+public enum AppTheme
+{
+    /// <summary>纯黑背景</summary>
+    Black,
+    /// <summary>纯白背景</summary>
+    White,
+    /// <summary>透明背景</summary>
+    Transparent,
+    /// <summary>亚克力效果（Windows Acrylic）</summary>
+    Acrylic,
+    /// <summary>Mica 效果（Windows 11）</summary>
+    Mica,
+    /// <summary>液态玻璃（默认，带边框和阴影的自定义风格）</summary>
+    LiquidGlass,
+}
+
 /// <summary>应用设置</summary>
 public class AppSettings
 {
     [JsonPropertyName("theme")]
-    public string Theme { get; set; } = "liquid-dark";
+    public string Theme { get; set; } = "liquid-glass";
 
     [JsonPropertyName("accentColor")]
     public string AccentColor { get; set; } = "#8B5CF6";
 
-    [JsonPropertyName("acrylicEnabled")]
-    public bool AcrylicEnabled { get; set; } = true;
-
     [JsonPropertyName("acrylicOpacity")]
     public double AcrylicOpacity { get; set; } = 0.25;
+
+    /// <summary>解析主题枚举</summary>
+    [JsonIgnore]
+    public AppTheme ThemeEnum => Theme switch
+    {
+        "black" => AppTheme.Black,
+        "white" => AppTheme.White,
+        "transparent" => AppTheme.Transparent,
+        "acrylic" => AppTheme.Acrylic,
+        "mica" => AppTheme.Mica,
+        _ => AppTheme.LiquidGlass,
+    };
 }

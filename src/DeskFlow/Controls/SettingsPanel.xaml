@@ -158,16 +158,23 @@
                             <StackPanel>
                                 <TextBlock Text="外观设置" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                                 <TextBlock Text="自定义 DeskFlow 的视觉风格" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,16" />
-                                <TextBlock Text="主题模式" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                                <Grid Margin="0,0,0,16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <RadioButton Grid.Column="0" x:Name="ThemeDark"  GroupName="Theme" Content="🌙 深色液态" Style="{StaticResource PositionRadioStyle}" />
-                                    <RadioButton Grid.Column="1" x:Name="ThemeLight" GroupName="Theme" Content="☀️ 浅色液态" Style="{StaticResource PositionRadioStyle}" />
-                                </Grid>
-                                <CheckBox x:Name="AcrylicCheck" Content="启用毛玻璃效果 (Acrylic/Mica)" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" Margin="0,0,0,12" />
-                                <TextBlock Text="卡片默认透明度" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4" />
+	                                <TextBlock Text="主题" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+	                                <Grid Margin="0,0,0,16">
+	                                    <Grid.ColumnDefinitions>
+	                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+	                                    </Grid.ColumnDefinitions>
+	                                    <Grid.RowDefinitions>
+	                                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+	                                    </Grid.RowDefinitions>
+	                                    <RadioButton Grid.Row="0" Grid.Column="0" x:Name="ThemeBlack"       GroupName="Theme" Content="⬛ 黑色"     Style="{StaticResource PositionRadioStyle}" />
+	                                    <RadioButton Grid.Row="0" Grid.Column="1" x:Name="ThemeWhite"       GroupName="Theme" Content="⬜ 白色"     Style="{StaticResource PositionRadioStyle}" />
+	                                    <RadioButton Grid.Row="0" Grid.Column="2" x:Name="ThemeTransparent" GroupName="Theme" Content="🪟 透明"     Style="{StaticResource PositionRadioStyle}" />
+	                                    <RadioButton Grid.Row="1" Grid.Column="0" x:Name="ThemeAcrylic"     GroupName="Theme" Content="✨ 亚克力"   Style="{StaticResource PositionRadioStyle}" />
+	                                    <RadioButton Grid.Row="1" Grid.Column="1" x:Name="ThemeMica"        GroupName="Theme" Content="💠 Mica"      Style="{StaticResource PositionRadioStyle}" />
+	                                    <RadioButton Grid.Row="1" Grid.Column="2" x:Name="ThemeLiquidGlass" GroupName="Theme" Content="🌊 液态玻璃" Style="{StaticResource PositionRadioStyle}" />
+	                                </Grid>
+
+	                                <TextBlock Text="卡片默认透明度" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4" />
                                 <Grid Margin="0,0,0,16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" /><ColumnDefinition Width="40" />
