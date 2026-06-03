@@ -5,8 +5,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
-using DeskFlow.Models;
-using DeskFlow.Native;
+using DeskFlow.Features.Cards.Models;
+using DeskFlow.Features.Common;
 using DeskFlow.Services;
 using Microsoft.Win32;
 

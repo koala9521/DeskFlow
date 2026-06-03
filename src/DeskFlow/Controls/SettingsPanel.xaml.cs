@@ -1,5 +1,5 @@
-using DeskFlow.Models;
-using DeskFlow.Services;
+using DeskFlow.Features.Cards.Models;
+using DeskFlow.Features.Settings;
 using Microsoft.Win32;
 using System.Windows.Controls.Primitives;
 

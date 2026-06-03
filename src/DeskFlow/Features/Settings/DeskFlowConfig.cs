@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
+using DeskFlow.Features.Cards.Models;
 
-namespace DeskFlow.Models;
+namespace DeskFlow.Features.Settings;
 
 /// <summary>根配置</summary>
 public class DeskFlowConfig
@@ -31,11 +32,11 @@ public class DeskFlowConfig
             Position = new Position { X = 80, Y = 120 },
             Items = new List<CardItem>
             {
-                new CardItem { Type = "shortcut", Name = "计算器", TargetPath = "calc.exe" },
-                new CardItem { Type = "shortcut", Name = "记事本", TargetPath = "notepad.exe" },
-                new CardItem { Type = "separator", Name = "---" },
-                new CardItem { Type = "folder", Name = "文档", TargetPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) },
-                new CardItem { Type = "folder", Name = "桌面", TargetPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop) },
+                new() { Type = "shortcut", Name = "计算器", TargetPath = "calc.exe" },
+                new() { Type = "shortcut", Name = "记事本", TargetPath = "notepad.exe" },
+                new() { Type = "separator", Name = "---" },
+                new() { Type = "folder", Name = "文档", TargetPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) },
+                new() { Type = "folder", Name = "桌面", TargetPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop) },
             }
         };
 

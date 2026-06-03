@@ -6,8 +6,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
-using DeskFlow.Models;
-using DeskFlow.Native;
+using DeskFlow.Features.Common;
+using DeskFlow.Features.Settings;
 
 namespace DeskFlow.Controls;
 

@@ -1,7 +1,7 @@
 using System.Text.Json;
-using DeskFlow.Models;
+using DeskFlow.Features.Cards.Models;
 
-namespace DeskFlow.Services;
+namespace DeskFlow.Features.Settings;
 
 /// <summary>配置服务 — JSON 读写</summary>
 public class ConfigService
@@ -19,7 +19,6 @@ public class ConfigService
 
     public ConfigService()
     {
-        // 配置文件放在用户文档目录下的 .deskflow 文件夹
         _configDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "DeskFlow"
@@ -38,7 +37,6 @@ public class ConfigService
             {
                 var json = File.ReadAllText(_configPath);
                 var config = JsonSerializer.Deserialize<DeskFlowConfig>(json, JsonOptions);
-                // 只有当配置有效且包含数据时才使用，否则重新生成默认
                 if (config != null && (config.Cards.Count > 0 || config.Workspaces.Count > 0))
                 {
                     _cached = config;
@@ -51,13 +49,12 @@ public class ConfigService
             }
         }
 
-        // 首次使用或无有效数据，创建默认配置并保存
         var defaults = DeskFlowConfig.CreateDefault();
         Save(defaults);
         return defaults;
     }
 
-    /// <summary>保存配置</summary>
+    /// <summary>保存配置（原子写入）</summary>
     public void Save(DeskFlowConfig config)
     {
         try
@@ -66,7 +63,6 @@ public class ConfigService
                 Directory.CreateDirectory(_configDir);
 
             var json = JsonSerializer.Serialize(config, JsonOptions);
-            // 原子写入：先写临时文件再替换
             var tmpPath = _configPath + ".tmp";
             File.WriteAllText(tmpPath, json);
             if (File.Exists(_configPath))
@@ -82,10 +78,8 @@ public class ConfigService
         }
     }
 
-    /// <summary>获取配置目录路径</summary>
     public string GetConfigDirectory() => _configDir;
 
-    /// <summary>获取某个卡片绑定的目录路径，若无则创建</summary>
     public string GetCardStoragePath(string cardId)
     {
         var dir = Path.Combine(_configDir, "cards", cardId);
@@ -94,7 +88,6 @@ public class ConfigService
         return dir;
     }
 
-    /// <summary>刷新缓存（重新从磁盘加载）</summary>
     public void Reload()
     {
         _cached = null;
