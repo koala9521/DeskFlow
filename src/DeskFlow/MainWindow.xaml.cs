@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         _configService = new ConfigService();
         _syncService = new FileSyncService(_configService);
         _cardManager = new CardManager(_configService, _syncService);
-        _cardManager.CardsChanged += () => SaveConfig();
+        _cardManager.CardsChanged += () => { SaveConfig(); RefreshCardThumbnails(); };
 
         // 自动保存：每 30 秒
         _autoSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
@@ -52,6 +52,7 @@ public partial class MainWindow : Window
             InitTrayIcon();
             InitDockBar();
             _cardManager.LoadFromConfig(_config.Cards);
+            RefreshCardThumbnails();
 
             AppDomain.CurrentDomain.ProcessExit += (_, _) => SaveConfig();
         }
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
         var newCardMenu = new System.Windows.Forms.ToolStripMenuItem("新建卡片");
         newCardMenu.DropDownItems.Add(new System.Windows.Forms.ToolStripMenuItem("新建映射收纳盒", null, (_, _) => AddCard("mapping")));
         newCardMenu.DropDownItems.Add(new System.Windows.Forms.ToolStripMenuItem("新建目标收纳盒", null, (_, _) => AddCard("target")));
+        newCardMenu.DropDownItems.Add(new System.Windows.Forms.ToolStripMenuItem("新建临时文件卡", null, (_, _) => AddCard("temp")));
         _trayMenu.Items.Add(newCardMenu);
 
         var showAllCards = new System.Windows.Forms.ToolStripMenuItem("显示所有卡片", null, (_, _) => _cardManager.ToggleVisibility())
@@ -124,8 +126,46 @@ public partial class MainWindow : Window
         _dockBar ??= new DockBar();
         _dockBar.AutoHideEnabled = _config.DockBar.AutoHide;
         _dockBar.DockPosition = _config.DockBar.Position;
+        _dockBar.DockWidth = _config.DockBar.Width;
         _dockBar.LoadItems(_config.DockBar.Items);
+        _dockBar.ItemsChanged += OnDockBarItemsChanged;
+        _dockBar.RequestOpenSettings += OpenSettingsPanel;
+        _dockBar.CardThumbnailClicked += OnCardThumbnailClicked;
+        _dockBar.CardThumbnailDragOut += OnCardThumbnailDragOut;
         _dockBar.Show();
+    }
+
+    private void OnCardThumbnailClicked(string cardId)
+    {
+        _cardManager.ToggleVisibility(cardId);
+        RefreshCardThumbnails();
+    }
+
+    /// <summary>卡片缩略图从侧边栏拖出 → 显示/激活对应浮动卡片</summary>
+    private void OnCardThumbnailDragOut(string cardId)
+    {
+        _cardManager.ToggleVisibility(cardId);
+        RefreshCardThumbnails();
+    }
+
+    /// <summary>刷新侧边栏卡片缩略图</summary>
+    private void RefreshCardThumbnails()
+    {
+        if (_dockBar == null) return;
+
+        // 从 CardManager 收集卡片信息
+        var cardThumbnails = _cardManager.GetCardThumbnailData();
+        _dockBar.UpdateCardThumbnails(cardThumbnails);
+    }
+
+    private void OnDockBarItemsChanged()
+    {
+        // 侧边栏项目变更时持久化到配置
+        if (_dockBar != null)
+        {
+            _config.DockBar.Items = _dockBar.GetItems();
+            SaveConfig();
+        }
     }
 
     private void ToggleDockBar()
@@ -160,6 +200,7 @@ public partial class MainWindow : Window
         if (_dockBar != null)
         {
             _dockBar.DockPosition = _config.DockBar.Position;
+            _dockBar.DockWidth = _config.DockBar.Width;
             _dockBar.AutoHideEnabled = _config.DockBar.AutoHide;
             _dockBar.LoadItems(_config.DockBar.Items);
             _dockBar.RepositionWindow();
@@ -214,7 +255,7 @@ public partial class MainWindow : Window
     private static void ShowAbout()
     {
         MessageBox.Show(
-            "DeskFlow v0.1\n\n个人桌面优化工具\n液态玻璃 · 浮动卡片 · 文件同步",
+            "DeskFlow v0.3.0\n\n个人桌面优化工具\n液态玻璃 · 浮动卡片 · 文件同步",
             "关于",
             MessageBoxButton.OK,
             MessageBoxImage.Information

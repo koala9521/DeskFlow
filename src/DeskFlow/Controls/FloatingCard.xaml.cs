@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using DeskFlow.Features.Cards.Models;
 using DeskFlow.Features.Common;
 using DeskFlow.Features.Settings;
@@ -14,7 +15,8 @@ using Microsoft.Win32;
 namespace DeskFlow.Controls;
 
 /// <summary>
-/// 浮动卡片 — 映射收纳盒或目标收纳盒的 UI 容器
+/// 浮动卡片 — 三种收纳盒（映射/目标/临时）的 UI 容器。
+/// 支持自定义尺寸预设、真实图标、拖拽、缩放。
 /// </summary>
 public partial class FloatingCard : Window, INotifyPropertyChanged
 {
@@ -22,14 +24,11 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
     private readonly FileSyncService _syncService;
     private readonly ConfigService _configService;
     private bool _isCollapsed;
-    private bool _isDragging;
     private bool _isResizing;
-    private Point _dragStart;
     private Point _resizeStart;
     private System.Windows.Size _resizeOriginalSize;
     private IntPtr _windowHandle;
 
-    // 事件：通知外部卡片已被关闭
     public event Action<FloatingCard>? CardClosed;
     public event Action<FloatingCard>? CardChanged;
 
@@ -41,7 +40,9 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         set { _model.Name = value; OnPropertyChanged(); }
     }
 
-    public string DisplayIcon => _model.IsTarget ? "📂" : "📦";
+    public string DisplayIcon => _model.IsTarget ? "📂" : _model.IsTemp ? "📋" : "📦";
+
+    public string TypeLabelText => _model.IsTarget ? "目标收纳盒" : _model.IsTemp ? "临时文件卡" : "映射收纳盒";
 
     public string CollapseIcon => _isCollapsed ? "□" : "─";
 
@@ -58,6 +59,13 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         BlurRadius = 24,
         ShadowDepth = 6,
         Direction = 270
+    };
+
+    public string SizeLabel => _model.SizePreset switch
+    {
+        "small" => "小",
+        "large" => "大",
+        _ => "中"
     };
 
     #endregion
@@ -81,13 +89,21 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         Opacity = model.Opacity;
 
         CardName = model.Name;
-        TypeLabel.Text = model.IsTarget ? "目标收纳盒" : "映射收纳盒";
+        TypeLabel.Text = TypeLabelText;
 
         // 目标收纳盒显示绑定路径
         if (model.IsTarget && !string.IsNullOrWhiteSpace(model.BindPath))
         {
             BindPathBar.Visibility = Visibility.Visible;
             BindPathText.Text = model.BindPath;
+        }
+
+        // 临时文件卡显示存储路径
+        if (model.IsTemp)
+        {
+            var tempDir = GetTempStoragePath();
+            BindPathBar.Visibility = Visibility.Visible;
+            BindPathText.Text = $"📋 {tempDir}";
         }
 
         // 加载内容项
@@ -98,18 +114,35 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         LocationChanged += (s, e) => SavePosition();
     }
 
+    /// <summary>获取临时文件卡的存储目录</summary>
+    private string GetTempStoragePath()
+    {
+        // 自定义路径优先，不存在则重建
+        if (!string.IsNullOrWhiteSpace(_model.TempPath))
+        {
+            if (!Directory.Exists(_model.TempPath))
+                Directory.CreateDirectory(_model.TempPath);
+            return _model.TempPath;
+        }
+
+        var defaultPath = Path.Combine(Path.GetTempPath(), "DeskFlow", _model.Id);
+        _model.TempPath = defaultPath;
+        if (!Directory.Exists(defaultPath))
+            Directory.CreateDirectory(defaultPath);
+        return defaultPath;
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _windowHandle = new WindowInteropHelper(this).Handle;
 
-        // 应用当前主题
         var config = _configService.Load();
         ThemeManager.ApplyTheme(this, config.Settings.ThemeEnum);
 
         WindowInterop.SetRoundCorners(_windowHandle, small: false);
         WindowInterop.SetTopmost(_windowHandle, true);
 
-        // 如果是目标收纳盒且绑定了目录，注册文件监听
+        // 目标收纳盒注册文件监听
         if (_model.IsTarget && _model.IsBound)
         {
             _syncService.CardContentChanged += OnSyncContentChanged;
@@ -117,11 +150,7 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         }
     }
 
-    /// <summary>失去焦点时淡化</summary>
-    private void OnLostFocus(object? sender, EventArgs e)
-    {
-        // 可以在这里加焦点动画
-    }
+    private void OnLostFocus(object? sender, EventArgs e) { }
 
     #region 拖拽
 
@@ -129,28 +158,41 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
     {
         if (e.LeftButton == MouseButtonState.Pressed)
         {
-            _isDragging = true;
-            _dragStart = e.GetPosition(this);
-            CaptureMouse();
+            Opacity = 0.7; // 拖拽时半透明预览
+            // DragMove() 是 WPF 内置拖拽，自动处理鼠标捕获和位置追踪
+            DragMove();
+            Opacity = _model.Opacity; // 拖拽结束恢复透明度
         }
     }
 
-    private void OnTitleBarMouseMove(object sender, MouseEventArgs e)
+    /// <summary>更改卡片类型（保留项目内容和位置）</summary>
+    private void ChangeCardType(string newType)
     {
-        if (_isDragging && e.LeftButton == MouseButtonState.Pressed)
-        {
-            var pos = e.GetPosition(this);
-            var dx = pos.X - _dragStart.X;
-            var dy = pos.Y - _dragStart.Y;
+        var oldType = _model.CardType;
+        if (oldType == newType) return;
 
-            Left += dx;
-            Top += dy;
-        }
-        else
+        _model.CardType = newType;
+        _model.SyncMode = newType switch { "target" => "copy", "temp" => "none", _ => "none" };
+
+        // 更新 UI
+        TypeLabel.Text = TypeLabelText;
+        OnPropertyChanged(nameof(DisplayIcon));
+
+        // 更新绑定路径显示
+        BindPathBar.Visibility = newType switch
         {
-            _isDragging = false;
-            ReleaseMouseCapture();
-        }
+            "target" when !string.IsNullOrWhiteSpace(_model.BindPath) => Visibility.Visible,
+            "temp" => Visibility.Visible,
+            _ => Visibility.Collapsed
+        };
+        BindPathText.Text = newType switch
+        {
+            "target" => _model.BindPath ?? "",
+            "temp" => GetTempStoragePath(),
+            _ => ""
+        };
+
+        NotifyChanged();
     }
 
     #endregion
@@ -159,15 +201,16 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
     private void OnResizeStart(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed)
-        {
-            _isResizing = true;
-            _resizeStart = e.GetPosition(this);
-            _resizeOriginalSize = new System.Windows.Size(Width, Height);
-            CaptureMouse();
-            MouseMove += OnResizeMouseMove;
-            MouseUp += OnResizeMouseUp;
-        }
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+
+        _isResizing = true;
+        _resizeStart = e.GetPosition(this);
+        _resizeOriginalSize = new System.Windows.Size(Width, Height);
+        _model.SizePreset = "free";
+        OnPropertyChanged(nameof(SizeLabel));
+        CaptureMouse();
+        MouseMove += OnResizeMouseMove;
+        MouseUp += OnResizeMouseUp;
     }
 
     private void OnResizeMouseMove(object sender, MouseEventArgs e)
@@ -175,15 +218,11 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         if (!_isResizing) return;
 
         var pos = e.GetPosition(this);
-        var dx = pos.X - _resizeStart.X;
-        var dy = pos.Y - _resizeStart.Y;
-
-        var newWidth = Math.Max(200, _resizeOriginalSize.Width + dx);
-        var newHeight = Math.Max(120, _resizeOriginalSize.Height + dy);
+        var newWidth = Math.Max(200, _resizeOriginalSize.Width + pos.X - _resizeStart.X);
+        var newHeight = Math.Max(120, _resizeOriginalSize.Height + pos.Y - _resizeStart.Y);
 
         Width = newWidth;
         Height = newHeight;
-
         _model.Size.Width = newWidth;
         _model.Size.Height = newHeight;
     }
@@ -199,23 +238,39 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
     #endregion
 
+    #region 尺寸预设
+
+    /// <summary>应用尺寸预设</summary>
+    private void ApplyPreset(string preset)
+    {
+        _model.SizePreset = preset;
+        var (w, h) = preset switch
+        {
+            "small" => (240.0, 200.0),
+            "large" => (420.0, 360.0),
+            _ => (320.0, 280.0),
+        };
+        Width = w;
+        Height = h;
+        _model.Size.Width = w;
+        _model.Size.Height = h;
+        OnPropertyChanged(nameof(SizeLabel));
+        NotifyChanged();
+    }
+
+    #endregion
+
     #region 折叠
 
-    private void OnTitleDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        IsCollapsed = !IsCollapsed;
-    }
+    private void OnTitleDoubleClick(object sender, MouseButtonEventArgs e) => IsCollapsed = !IsCollapsed;
 
-    private void OnCollapseClick(object sender, RoutedEventArgs e)
-    {
-        IsCollapsed = !IsCollapsed;
-    }
+    private void OnCollapseClick(object sender, RoutedEventArgs e) => IsCollapsed = !IsCollapsed;
 
     private void UpdateCollapseState()
     {
         if (_isCollapsed)
         {
-            Height = 36; // 仅显示标题栏
+            Height = 36;
             MinHeight = 36;
             MaxHeight = 36;
         }
@@ -232,7 +287,6 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
     #region 项目管理
 
-    /// <summary>从模型重新加载项目到 UI</summary>
     private void ReloadItems()
     {
         ItemsPanel.Children.Clear();
@@ -244,88 +298,72 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
                 ItemsPanel.Children.Add(CreateSeparator());
                 continue;
             }
-
             ItemsPanel.Children.Add(CreateItemButton(item));
         }
 
-        // 如果目标收纳盒绑定了目录但还没有内容，从目录扫描填充
+        // 目标收纳盒首次同步
         if (_model.IsTarget && _model.IsBound && _model.Items.Count == 0)
-        {
             SyncFromDirectory();
-        }
+
+        // 临时文件卡从存储目录扫描
+        if (_model.IsTemp && _model.Items.Count == 0)
+            SyncTempFromDirectory();
     }
 
-    /// <summary>创建一个图标项按钮</summary>
+    /// <summary>创建图标项按钮（使用真实图标 + fallback）</summary>
     private Button CreateItemButton(CardItem item)
     {
+        // 尝试提取真实图标；失败时用 emoji 回退
+        object iconContent;
+        if (!string.IsNullOrEmpty(item.TargetPath) && item.Type != "url")
+        {
+            var icon = IconExtractor.ExtractLargeIcon(item.TargetPath)
+                       ?? IconExtractor.ExtractSmallIcon(item.TargetPath);
+            if (icon != null)
+            {
+                var img = new Image
+                {
+                    Source = icon,
+                    Width = 22,
+                    Height = 22,
+                    SnapsToDevicePixels = true
+                };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                iconContent = img;
+            }
+            else
+            {
+                iconContent = item.Type switch
+                {
+                    "shortcut" => "⚡", "file" => "📄", "folder" => "📁", "url" => "🌐", _ => "📄"
+                };
+            }
+        }
+        else
+        {
+            iconContent = item.Type switch
+            {
+                "shortcut" => "⚡", "file" => "📄", "folder" => "📁", "url" => "🌐", _ => "📄"
+            };
+        }
+
         var btn = new Button
         {
             Style = (Style)FindResource("CardItemStyle"),
             Width = 64,
             Height = 72,
             Margin = new Thickness(3),
-            Tag = item,
+            Content = iconContent,
+            Tag = item.Name,
             ToolTip = item.Type == "url" ? item.Url : item.TargetPath
         };
 
-        // 图标
-        var iconBorder = new Border
-        {
-            Width = 36,
-            Height = 36,
-            CornerRadius = new CornerRadius(10),
-            Background = (Brush)FindResource("AccentSoftBrush"),
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-
-        var iconText = new TextBlock
-        {
-            FontSize = 16,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)FindResource("TextPrimaryBrush")
-        };
-        iconText.Text = item.Type switch
-        {
-            "shortcut" => "⚡",
-            "file" => "📄",
-            "folder" => "📁",
-            "url" => "🌐",
-            _ => "📄"
-        };
-        iconBorder.Child = iconText;
-
-        // 名称
-        var nameText = new TextBlock
-        {
-            Text = item.Name,
-            FontSize = 10,
-            Foreground = (Brush)FindResource("TextSecondaryBrush"),
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.NoWrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 60,
-            Margin = new Thickness(0, 4, 0, 0)
-        };
-
-        var stack = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(2)
-        };
-        stack.Children.Add(iconBorder);
-        stack.Children.Add(nameText);
-
-        btn.Content = stack;
         btn.Click += (s, e) => OnItemClick(item);
         btn.MouseRightButtonDown += (s, e) => OnItemRightClick(item, btn);
 
         return btn;
     }
 
-    /// <summary>创建分隔线</summary>
     private Border CreateSeparator()
     {
         return new Border
@@ -338,9 +376,22 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         };
     }
 
-    /// <summary>点击项目 → 打开</summary>
+    #region 卡片深度导航
+
+    private readonly Stack<string> _navigationStack = new();
+    private List<CardItem>? _originalItems;
+    private string? _currentBrowsePath;
+
     private void OnItemClick(CardItem item)
     {
+        // 文件夹类型 → 在卡片内深度浏览（仅映射卡片支持）
+        if (item.Type == "folder" && _model.IsMapped && !string.IsNullOrWhiteSpace(item.TargetPath)
+            && Directory.Exists(item.TargetPath))
+        {
+            BrowseFolder(item.TargetPath);
+            return;
+        }
+
         try
         {
             switch (item.Type)
@@ -371,32 +422,121 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         }
     }
 
-    /// <summary>右键项目 → 菜单</summary>
+    /// <summary>进入文件夹深度浏览</summary>
+    private void BrowseFolder(string folderPath)
+    {
+        if (!Directory.Exists(folderPath)) return;
+
+        // 首次进入导航：保存原始卡片项目
+        if (_originalItems == null && _navigationStack.Count == 0)
+            _originalItems = _model.Items.ToList();
+
+        _navigationStack.Push(folderPath);
+        _currentBrowsePath = folderPath;
+        DisplayDirectoryContents(folderPath);
+        UpdateNavBar();
+    }
+
+    /// <summary>在卡片内显示文件夹内容</summary>
+    private void DisplayDirectoryContents(string dirPath)
+    {
+        if (!Directory.Exists(dirPath)) return;
+
+        ItemsPanel.Children.Clear();
+
+        try
+        {
+            // 子目录
+            foreach (var subDir in Directory.GetDirectories(dirPath))
+            {
+                var name = Path.GetFileName(subDir);
+                var item = new CardItem { Type = "folder", Name = name, TargetPath = subDir };
+                ItemsPanel.Children.Add(CreateItemButton(item));
+            }
+
+            // 文件
+            foreach (var file in Directory.GetFiles(dirPath))
+            {
+                var name = Path.GetFileName(file);
+                var item = new CardItem { Type = "file", Name = name, TargetPath = file };
+                ItemsPanel.Children.Add(CreateItemButton(item));
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[FloatingCard] 浏览失败: {ex.Message}");
+        }
+    }
+
+    /// <summary>返回上级目录</summary>
+    private void OnNavBackClick(object sender, RoutedEventArgs e)
+    {
+        if (_navigationStack.Count <= 1)
+        {
+            // 回到卡片原始视图
+            RestoreCardItems();
+            return;
+        }
+
+        // 弹出当前目录，回到上一个
+        _navigationStack.Pop();
+        var parentDir = _navigationStack.Peek();
+        _currentBrowsePath = parentDir;
+        DisplayDirectoryContents(parentDir);
+        UpdateNavBar();
+    }
+
+    /// <summary>恢复卡片原始项目列表</summary>
+    private void RestoreCardItems()
+    {
+        _navigationStack.Clear();
+        _currentBrowsePath = null;
+        _originalItems = null;
+
+        NavBar.Visibility = Visibility.Collapsed;
+
+        // 重新加载原始项目
+        ReloadItems();
+    }
+
+    /// <summary>更新导航栏状态</summary>
+    private void UpdateNavBar()
+    {
+        NavBar.Visibility = Visibility.Visible;
+        NavPathText.Text = _currentBrowsePath ?? "";
+
+        // 只有堆栈深度 > 1 时才显示返回按钮
+        BackBtn.Visibility = _navigationStack.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    #endregion
+
     private void OnItemRightClick(CardItem item, Button btn)
     {
-        var menu = new ContextMenu();
-
-        menu.Items.Add(new MenuItem
+        var menu = new ContextMenu
         {
-            Header = "打开",
-            FontWeight = FontWeights.SemiBold,
-            Icon = new TextBlock { Text = "▶", Margin = new Thickness(0,0,4,0) }
-        });
+            Items =
+            {
+                new MenuItem { Header = "打开", FontWeight = FontWeights.SemiBold,
+                    Icon = new TextBlock { Text = "▶", Margin = new Thickness(0,0,4,0) } }
+            }
+        };
         ((MenuItem)menu.Items[0]).Click += (s, e) => OnItemClick(item);
 
         if (item.TargetPath != null)
         {
-            menu.Items.Add(new MenuItem
+            var openLoc = new MenuItem
             {
                 Header = "打开文件位置",
                 Icon = new TextBlock { Text = "📂", Margin = new Thickness(0,0,4,0) }
-            });
-            ((MenuItem)menu.Items[^1]).Click += (s, e) =>
+            };
+            openLoc.Click += (s, e) =>
             {
                 var dir = Path.GetDirectoryName(item.TargetPath);
                 if (dir != null)
                     System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{item.TargetPath}\"");
             };
+            menu.Items.Add(openLoc);
         }
 
         menu.Items.Add(new Separator());
@@ -406,15 +546,9 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
             Header = "从卡片移除",
             Icon = new TextBlock { Text = "✕", Foreground = (Brush)FindResource("DangerBrush"), Margin = new Thickness(0,0,4,0) }
         };
-        removeItem.Click += (s, e) =>
-        {
-            _model.Items.Remove(item);
-            ReloadItems();
-            NotifyChanged();
-        };
+        removeItem.Click += (s, e) => { _model.Items.Remove(item); ReloadItems(); NotifyChanged(); };
         menu.Items.Add(removeItem);
 
-        // 如果是目标收纳盒，还需要同步删除真实文件
         if (_model.IsTarget && _model.IsBound && item.TargetPath != null &&
             (item.Type == "file" || item.Type == "folder"))
         {
@@ -438,45 +572,45 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         menu.IsOpen = true;
     }
 
-    /// <summary>从绑定目录同步文件到卡片</summary>
     private void SyncFromDirectory()
     {
         if (!_model.IsBound) return;
-
         var files = _syncService.ScanDirectory(_model.BindPath!);
         _model.Items.Clear();
-
         foreach (var filePath in files)
-        {
             _model.Items.Add(CardItem.FromPath(filePath));
-        }
-
         ReloadItems();
     }
 
-    /// <summary>外部文件变更时同步刷新</summary>
+    /// <summary>从临时文件存储目录同步</summary>
+    private void SyncTempFromDirectory()
+    {
+        var dir = GetTempStoragePath();
+        if (!Directory.Exists(dir)) return;
+
+        var files = Directory.GetFiles(dir);
+        _model.Items.Clear();
+        foreach (var f in files)
+            _model.Items.Add(CardItem.FromPath(f));
+        ReloadItems();
+    }
+
     private void OnSyncContentChanged(string cardId)
     {
         if (cardId == _model.Id)
-        {
-            Dispatcher.Invoke(() =>
-            {
-                SyncFromDirectory();
-            });
-        }
+            Dispatcher.Invoke(() => SyncFromDirectory());
     }
 
     #endregion
 
     #region 添加项目
 
-    /// <summary>点击"+"添加按钮</summary>
     private void OnAddItemClick(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
 
         var addFile = new MenuItem { Header = "添加文件/快捷方式...", Icon = new TextBlock { Text = "📄", Margin = new Thickness(0,0,4,0) } };
-        addFile.Click += (s, args) => AddFileItem();
+        addFile.Click += async (s, args) => await AddFileItem();
         menu.Items.Add(addFile);
 
         var addFolder = new MenuItem { Header = "添加文件夹...", Icon = new TextBlock { Text = "📁", Margin = new Thickness(0,0,4,0) } };
@@ -489,16 +623,15 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
         menu.Items.Add(new Separator());
 
-        var addSeparator = new MenuItem { Header = "添加分隔线" };
-        addSeparator.Click += (s, args) =>
+        var addSep = new MenuItem { Header = "添加分隔线" };
+        addSep.Click += (s, args) =>
         {
             _model.Items.Add(new CardItem { Type = "separator", Name = "---" });
             ReloadItems();
             NotifyChanged();
         };
-        menu.Items.Add(addSeparator);
+        menu.Items.Add(addSep);
 
-        // 如果是目标收纳盒，增加选项
         if (_model.IsTarget)
         {
             menu.Items.Add(new Separator());
@@ -507,10 +640,31 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
             menu.Items.Add(syncNow);
         }
 
+        if (_model.IsTemp)
+        {
+            menu.Items.Add(new Separator());
+            var cleanUp = new MenuItem
+            {
+                Header = "一键清理...",
+                Foreground = (Brush)FindResource("DangerBrush"),
+                Icon = new TextBlock { Text = "🗑", Margin = new Thickness(0,0,4,0) }
+            };
+            cleanUp.Click += (s, args) => OnCleanUpTemp();
+            menu.Items.Add(cleanUp);
+
+            var transfer = new MenuItem
+            {
+                Header = "一键转移到...",
+                Icon = new TextBlock { Text = "📦", Margin = new Thickness(0,0,4,0) }
+            };
+            transfer.Click += (s, args) => OnTransferTemp();
+            menu.Items.Add(transfer);
+        }
+
         menu.IsOpen = true;
     }
 
-    private void AddFileItem()
+    private async System.Threading.Tasks.Task AddFileItem()
     {
         var dialog = new OpenFileDialog
         {
@@ -519,36 +673,36 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
             Filter = "所有文件 (*.*)|*.*|快捷方式 (*.lnk)|*.lnk|可执行文件 (*.exe)|*.exe"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowDialog() != true) return;
+
+        foreach (var filePath in dialog.FileNames)
         {
-            foreach (var filePath in dialog.FileNames)
+            if (_model.IsTarget && _model.IsBound)
             {
-                // 如果是目标收纳盒，复制文件到绑定目录
-                if (_model.IsTarget && _model.IsBound)
-                {
-                    var syncMode = _model.SyncMode == "move" ? SyncMode.Move : SyncMode.Copy;
-                    var destPath = _syncService.AddFileToTargetCard(_model.Id, filePath, syncMode).Result;
-                    if (destPath != null)
-                    {
-                        _model.Items.Add(CardItem.FromPath(destPath));
-                    }
-                }
-                else
-                {
-                    _model.Items.Add(CardItem.FromPath(filePath));
-                }
+                var syncMode = _model.SyncMode == "move" ? SyncMode.Move : SyncMode.Copy;
+                var destPath = await _syncService.AddFileToTargetCard(_model.Id, filePath, syncMode);
+                if (destPath != null)
+                    _model.Items.Add(CardItem.FromPath(destPath));
             }
-            ReloadItems();
-            NotifyChanged();
+            else if (_model.IsTemp)
+            {
+                var destDir = GetTempStoragePath();
+                var destPath = Path.Combine(destDir, Path.GetFileName(filePath));
+                try { File.Copy(filePath, destPath, overwrite: true); } catch { }
+                _model.Items.Add(CardItem.FromPath(destPath));
+            }
+            else
+            {
+                _model.Items.Add(CardItem.FromPath(filePath));
+            }
         }
+        ReloadItems();
+        NotifyChanged();
     }
 
     private void AddFolderItem()
     {
-        var dialog = new System.Windows.Forms.FolderBrowserDialog
-        {
-            Description = "选择文件夹"
-        };
+        var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "选择文件夹" };
         if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
         {
             _model.Items.Add(CardItem.FromPath(dialog.SelectedPath));
@@ -559,13 +713,93 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
     private void AddUrlItem()
     {
-        var inputDialog = new TextInputDialog("添加网址", "网址:", "https://");
-        if (inputDialog.ShowDialog() == true)
+        var input = new TextInputDialog("添加网址", "网址:", "https://");
+        if (input.ShowDialog() == true)
         {
-            _model.Items.Add(CardItem.FromUrl(inputDialog.InputText, inputDialog.InputText));
+            _model.Items.Add(CardItem.FromUrl(input.InputText, input.InputText));
             ReloadItems();
             NotifyChanged();
         }
+    }
+
+    /// <summary>一键清理临时文件</summary>
+    private void OnCleanUpTemp()
+    {
+        var dir = GetTempStoragePath();
+        if (!Directory.Exists(dir) || _model.Items.Count == 0)
+        {
+            MessageBox.Show("临时文件卡是空的。", "清理", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var fileList = string.Join("\n", _model.Items
+            .Where(i => i.TargetPath != null && File.Exists(i.TargetPath))
+            .Select(i => $"  • {i.Name}"));
+
+        var result = MessageBox.Show(
+            $"确定清理以下 {_model.Items.Count} 个临时文件？\n\n{fileList}\n\n文件将被移到回收站。",
+            "清理临时文件",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (result != MessageBoxResult.Yes) return;
+
+        foreach (var item in _model.Items)
+        {
+            if (item.TargetPath != null && File.Exists(item.TargetPath))
+            {
+                try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.TargetPath,
+                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
+                catch { }
+            }
+        }
+        _model.Items.Clear();
+        ReloadItems();
+        NotifyChanged();
+    }
+
+    /// <summary>一键转移临时文件到指定目录</summary>
+    private void OnTransferTemp()
+    {
+        if (_model.Items.Count == 0)
+        {
+            MessageBox.Show("临时文件卡是空的。", "转移", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "选择目标目录（文件将被移动到该目录）"
+        };
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+
+        var destDir = dialog.SelectedPath;
+        int moved = 0;
+
+        foreach (var item in _model.Items.ToList())
+        {
+            if (item.TargetPath != null && File.Exists(item.TargetPath))
+            {
+                try
+                {
+                    var dest = Path.Combine(destDir, Path.GetFileName(item.TargetPath));
+                    File.Move(item.TargetPath, dest, overwrite: false);
+                    _model.Items.Remove(item);
+                    moved++;
+                }
+                catch { }
+            }
+        }
+
+        MessageBox.Show(
+            $"已转移 {moved} 个文件到\n{destDir}",
+            "转移完成",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+
+        ReloadItems();
+        NotifyChanged();
     }
 
     #endregion
@@ -578,41 +812,34 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         _model.Position.Y = Top;
     }
 
-    private void NotifyChanged()
-    {
-        CardChanged?.Invoke(this);
-    }
+    private void NotifyChanged() => CardChanged?.Invoke(this);
 
     #endregion
 
     #region 关闭
 
-    private void OnCloseClick(object sender, RoutedEventArgs e)
-    {
-        Close();
-    }
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
     protected override void OnClosed(EventArgs e)
     {
-        // 取消注册文件监听
         if (_model.IsTarget)
         {
             _syncService.CardContentChanged -= OnSyncContentChanged;
             _syncService.UnregisterCard(_model.Id);
         }
-
         CardClosed?.Invoke(this);
         base.OnClosed(e);
     }
 
     #endregion
 
-    #region 菜单
+    #region 菜单（含尺寸预设）
 
     private void OnMenuClick(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
 
+        // 重命名
         var rename = new MenuItem { Header = "重命名", Icon = new TextBlock { Text = "✎", Margin = new Thickness(0,0,4,0) } };
         rename.Click += (s, args) =>
         {
@@ -625,7 +852,28 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         };
         menu.Items.Add(rename);
 
-        // 目标收纳盒的绑定设置
+        // ── 尺寸预设 ──
+        var sizeMenu = new MenuItem
+        {
+            Header = $"尺寸（{SizeLabel}）",
+            Icon = new TextBlock { Text = "▦", Margin = new Thickness(0,0,4,0) }
+        };
+
+        var sizeSmall = new MenuItem { Header = "小（240×200）", IsCheckable = true, IsChecked = _model.SizePreset == "small" };
+        sizeSmall.Click += (s, args) => ApplyPreset("small");
+        sizeMenu.Items.Add(sizeSmall);
+
+        var sizeMedium = new MenuItem { Header = "中（320×280）", IsCheckable = true, IsChecked = _model.SizePreset == "medium" };
+        sizeMedium.Click += (s, args) => ApplyPreset("medium");
+        sizeMenu.Items.Add(sizeMedium);
+
+        var sizeLarge = new MenuItem { Header = "大（420×360）", IsCheckable = true, IsChecked = _model.SizePreset == "large" };
+        sizeLarge.Click += (s, args) => ApplyPreset("large");
+        sizeMenu.Items.Add(sizeLarge);
+
+        menu.Items.Add(sizeMenu);
+
+        // ── 目标收纳盒绑定设置 ──
         if (_model.IsTarget)
         {
             var bind = new MenuItem { Header = "设置绑定目录...", Icon = new TextBlock { Text = "📂", Margin = new Thickness(0,0,4,0) } };
@@ -641,12 +889,8 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
                     _model.BindPath = dialog.SelectedPath;
                     BindPathBar.Visibility = Visibility.Visible;
                     BindPathText.Text = _model.BindPath;
-
-                    // 重新注册监听
                     _syncService.UnregisterCard(_model.Id);
                     _syncService.RegisterCard(_model);
-
-                    // 同步
                     SyncFromDirectory();
                     NotifyChanged();
                 }
@@ -654,9 +898,83 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
             menu.Items.Add(bind);
         }
 
+        // ── 更改类型 ──
+        var changeType = new MenuItem
+        {
+            Header = "更改类型",
+            Icon = new TextBlock { Text = "🔄", Margin = new Thickness(0,0,4,0) }
+        };
+        var toMapping = new MenuItem
+        {
+            Header = "映射收纳盒",
+            IsCheckable = true,
+            IsChecked = _model.IsMapped
+        };
+        toMapping.Click += (s, args) => ChangeCardType("mapping");
+        changeType.Items.Add(toMapping);
+
+        var toTarget = new MenuItem
+        {
+            Header = "目标收纳盒",
+            IsCheckable = true,
+            IsChecked = _model.IsTarget
+        };
+        toTarget.Click += (s, args) => ChangeCardType("target");
+        changeType.Items.Add(toTarget);
+
+        var toTemp = new MenuItem
+        {
+            Header = "临时文件卡",
+            IsCheckable = true,
+            IsChecked = _model.IsTemp
+        };
+        toTemp.Click += (s, args) => ChangeCardType("temp");
+        changeType.Items.Add(toTemp);
+        menu.Items.Add(changeType);
+
+        // ── 临时文件卡：自定义存储路径 ──
+        if (_model.IsTemp)
+        {
+            var setPath = new MenuItem { Header = "设置存储路径...", Icon = new TextBlock { Text = "📋", Margin = new Thickness(0,0,4,0) } };
+            setPath.Click += (s, args) =>
+            {
+                var dialog = new System.Windows.Forms.FolderBrowserDialog
+                {
+                    Description = "选择临时文件存储目录",
+                    SelectedPath = _model.TempPath ?? ""
+                };
+                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    _model.TempPath = dialog.SelectedPath;
+                    BindPathText.Text = $"📋 {_model.TempPath}";
+                    SyncTempFromDirectory();
+                    NotifyChanged();
+                }
+            };
+            menu.Items.Add(setPath);
+
+            var cleanUp = new MenuItem
+            {
+                Header = "一键清理...",
+                Foreground = (Brush)FindResource("DangerBrush"),
+                Icon = new TextBlock { Text = "🗑", Margin = new Thickness(0,0,4,0) }
+            };
+            cleanUp.Click += (s, args) => OnCleanUpTemp();
+            menu.Items.Add(cleanUp);
+
+            var transfer = new MenuItem
+            {
+                Header = "一键转移到...",
+                Icon = new TextBlock { Text = "📦", Margin = new Thickness(0,0,4,0) }
+            };
+            transfer.Click += (s, args) => OnTransferTemp();
+            menu.Items.Add(transfer);
+        }
+
         menu.Items.Add(new Separator());
 
-        var topmost = new MenuItem { Header = "置顶显示", IsCheckable = true, IsChecked = true };
+        // 置顶
+        var topmost = new MenuItem { Header = "置顶显示", IsCheckable = true, IsChecked = Topmost };
         topmost.Click += (s, args) =>
         {
             Topmost = topmost.IsChecked;
@@ -665,9 +983,8 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         };
         menu.Items.Add(topmost);
 
+        // 透明度
         var opacity = new MenuItem { Header = "透明度调节" };
-        menu.Items.Add(opacity);
-
         var slider = new Slider
         {
             Minimum = 0.3, Maximum = 1.0, Value = Opacity,
@@ -680,9 +997,11 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
             NotifyChanged();
         };
         opacity.Items.Add(new ContentControl { Content = slider });
+        menu.Items.Add(opacity);
 
         menu.Items.Add(new Separator());
 
+        // 删除
         var delete = new MenuItem
         {
             Header = "删除卡片",
@@ -700,11 +1019,8 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
     #region INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
-
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-    {
+    protected void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    }
 
     #endregion
 }

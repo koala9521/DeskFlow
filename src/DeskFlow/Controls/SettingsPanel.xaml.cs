@@ -14,7 +14,7 @@ public partial class SettingsPanel : Window
     private readonly Action<DeskFlowConfig> _onApply;
 
     // 卡片视图模型
-    private sealed record CardViewModel(string CardId, string CardName, string DisplayIcon, string TypeLabel, bool IsVisible = true);
+    private sealed record CardViewModel(string CardId, string CardName, string DisplayIcon, string TypeLabel, string SizeLabel, bool IsVisible = true);
     private sealed record DockViewModel(string ItemName, string ItemPath, int ItemIndex);
 
     public SettingsPanel(ConfigService configService, DeskFlowConfig config, Action<DeskFlowConfig> onApply)
@@ -39,6 +39,7 @@ public partial class SettingsPanel : Window
         // 卡片管理
         AddMappingBtn.Click += (_, _) => AddCard("mapping");
         AddTargetBtn.Click += (_, _) => AddCard("target");
+        AddTempBtn.Click += (_, _) => AddCard("temp");
 
         // 侧边栏位置
         PosLeft.Checked += (_, _) => _config.DockBar.Position = "left";
@@ -47,6 +48,8 @@ public partial class SettingsPanel : Window
         PosBottom.Checked += (_, _) => _config.DockBar.Position = "bottom";
         AutoHideCheck.Checked += (_, _) => _config.DockBar.AutoHide = true;
         AutoHideCheck.Unchecked += (_, _) => _config.DockBar.AutoHide = false;
+        WidthNarrow.Checked += (_, _) => _config.DockBar.Width = 48;
+        WidthWide.Checked += (_, _) => _config.DockBar.Width = 64;
         AddDockItemBtn.Click += (_, _) => OnAddDockItem();
 
         // 外观
@@ -56,12 +59,6 @@ public partial class SettingsPanel : Window
         ThemeAcrylic.Checked += (_, _) => _config.Settings.Theme = "acrylic";
         ThemeMica.Checked += (_, _) => _config.Settings.Theme = "mica";
         ThemeLiquidGlass.Checked += (_, _) => _config.Settings.Theme = "liquid-glass";
-        OpacitySlider.ValueChanged += (_, e) =>
-        {
-            var val = (int)e.NewValue;
-            OpacityLabel.Text = $"{val}%";
-            _config.Settings.AcrylicOpacity = val / 100.0;
-        };
 
         // 颜色选择按钮（x:Name 不方便，用 Tag 遍历）
         foreach (var child in GetColorButtons())
@@ -107,10 +104,23 @@ public partial class SettingsPanel : Window
 
     private void RefreshCardList()
     {
-        var vms = _config.Cards.Select(c => new CardViewModel(
-            c.Id, c.Name, c.IsTarget ? "📂" : "📦",
-            c.IsTarget ? "目标收纳盒" : "映射收纳盒", true
-        )).ToList();
+        var vms = _config.Cards.Select(c =>
+        {
+            var sizeLabel = c.SizePreset switch
+            {
+                "small" => "小",
+                "large" => "大",
+                _ => "中"
+            };
+            return new CardViewModel(
+                c.Id,
+                c.Name,
+                c.IsTemp ? "📋" : c.IsTarget ? "📂" : "📦",
+                c.IsTemp ? "临时文件卡" : c.IsTarget ? "目标收纳盒" : "映射收纳盒",
+                sizeLabel,
+                true
+            );
+        }).ToList();
         CardList.ItemsSource = vms;
 
         // 只绑定一次事件，避免泄漏
@@ -179,6 +189,9 @@ public partial class SettingsPanel : Window
 
         AutoHideCheck.IsChecked = _config.DockBar.AutoHide;
 
+        WidthNarrow.IsChecked = _config.DockBar.Width <= 48;
+        WidthWide.IsChecked = _config.DockBar.Width > 48;
+
         var vms = _config.DockBar.Items.Select((di, i) =>
             new DockViewModel(di.Name, di.TargetPath, i)
         ).ToList();
@@ -199,8 +212,6 @@ public partial class SettingsPanel : Window
         else if (theme == "acrylic") ThemeAcrylic.IsChecked = true;
         else if (theme == "mica") ThemeMica.IsChecked = true;
         else ThemeLiquidGlass.IsChecked = true; // 默认
-
-        OpacitySlider.Value = _config.Settings.AcrylicOpacity * 100;
     }
 
     #endregion
@@ -231,8 +242,9 @@ public partial class SettingsPanel : Window
         {
             var card = new CardModel
             {
-                Name = "新建映射收纳盒",
-                CardType = "mapping",
+                Name = cardType == "temp" ? "新建临时文件卡" : "新建映射收纳盒",
+                CardType = cardType, // 确保 temp 类型正确传递
+                SyncMode = "none",
                 Position = new Position { X = 100 + _config.Cards.Count * 30, Y = 100 + _config.Cards.Count * 30 }
             };
             _config.Cards.Add(card);
@@ -326,8 +338,8 @@ public partial class SettingsPanel : Window
         // 保存配置
         _configService.Save(_config);
 
-        // 应用主题到当前窗口
-        ThemeManager.ApplyTheme(this, _config.Settings.ThemeEnum);
+        // 应用主题 + 强调色到所有窗口
+        ThemeManager.ApplyToAllWindows(_config.Settings.ThemeEnum, _config.Settings.AccentColor);
 
         // 通知 MainWindow 更新所有窗口
         _onApply?.Invoke(_config);
@@ -367,7 +379,10 @@ public partial class SettingsPanel : Window
 
     private void UpdateStatusBar()
     {
-        // 状态栏文本更新
+        var mapping = _config.Cards.Count(c => c.CardType == "mapping");
+        var target = _config.Cards.Count(c => c.CardType == "target");
+        var temp = _config.Cards.Count(c => c.CardType == "temp");
+        StatusText.Text = $"共 {_config.Cards.Count} 张卡片（映射 {mapping} / 目标 {target} / 临时 {temp}）";
     }
 
     private IEnumerable<Button> GetColorButtons()

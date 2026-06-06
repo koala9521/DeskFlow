@@ -110,6 +110,7 @@
                                     </Grid.ColumnDefinitions>
                                     <Button Grid.Column="1" x:Name="AddMappingBtn" Style="{StaticResource SettingsButton}" Margin="0,0,8,0" Content="＋ 映射收纳盒" />
                                     <Button Grid.Column="2" x:Name="AddTargetBtn"  Style="{StaticResource SettingsButton}" Content="＋ 目标收纳盒" />
+                                    <Button Grid.Column="3" x:Name="AddTempBtn"    Style="{StaticResource SettingsButton}" Content="＋ 临时文件卡" />
                                 </Grid>
                             </StackPanel>
                         </ScrollViewer>
@@ -129,7 +130,15 @@
                                     <RadioButton Grid.Column="2" x:Name="PosTop"     GroupName="DockPos" Content="⬆ 顶部"  Style="{StaticResource PositionRadioStyle}" />
                                     <RadioButton Grid.Column="3" x:Name="PosBottom"  GroupName="DockPos" Content="底部 ⬇" Style="{StaticResource PositionRadioStyle}" />
                                 </Grid>
-                                <CheckBox x:Name="AutoHideCheck" Content="自动隐藏（鼠标离开后缩为细条）" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" Margin="0,0,0,16" />
+                                <CheckBox x:Name="AutoHideCheck" Content="自动隐藏（鼠标离开后缩为细条）" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" Margin="0,0,0,8" />
+                                <TextBlock Text="宽度" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                                <Grid Margin="0,0,0,16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <RadioButton Grid.Column="0" x:Name="WidthNarrow" GroupName="DockWidth" Content="窄（48px）" Style="{StaticResource PositionRadioStyle}" />
+                                    <RadioButton Grid.Column="1" x:Name="WidthWide"   GroupName="DockWidth" Content="宽（64px）" Style="{StaticResource PositionRadioStyle}" />
+                                </Grid>
                                 <TextBlock Text="快捷项目" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
                                 <TextBlock Text="添加常用软件到侧边栏，鼠标悬停可快速启动" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8" />
                                 <ItemsControl x:Name="DockItemList">
@@ -178,15 +187,7 @@
 	                                    <RadioButton Grid.Row="1" Grid.Column="2" x:Name="ThemeLiquidGlass" GroupName="Theme" Content="🌊 液态玻璃" Style="{StaticResource PositionRadioStyle}" />
 	                                </Grid>
 
-	                                <TextBlock Text="卡片默认透明度" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                <Grid Margin="0,0,0,16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="40" />
-                                    </Grid.ColumnDefinitions>
-                                    <Slider Grid.Column="0" x:Name="OpacitySlider" Minimum="30" Maximum="100" Value="78" />
-                                    <TextBlock Grid.Column="1" x:Name="OpacityLabel" Text="78%" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Grid>
-                                <TextBlock Text="强调色" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
+	<TextBlock Text="强调色" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
                                 <StackPanel Orientation="Horizontal">
                                     <Button Width="32" Height="32" Tag="#8B5CF6"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#8B5CF6" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
                                     <Button Width="32" Height="32" Tag="#3B82F6"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#3B82F6" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
@@ -218,7 +219,6 @@
                 <Grid>
                     <TextBlock x:Name="StatusText" Text="就绪" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock Text="共 0 张卡片" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,16,0" />
                         <Button x:Name="SaveBtn" Style="{StaticResource SettingsButton}" Content="保存设置" Margin="0,0,4,0" />
                         <!-- 缩放把手（WPF 原生 ResizeGrip） -->
                         <ResizeGrip

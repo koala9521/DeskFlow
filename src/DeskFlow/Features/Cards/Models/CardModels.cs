@@ -9,7 +9,23 @@ public enum CardType
     Mapping,
 
     /// <summary>目标收纳盒 — 绑定真实文件夹，双向同步</summary>
-    Target
+    Target,
+
+    /// <summary>临时文件卡 — 存放临时文件，支持一键清理/转移</summary>
+    Temp
+}
+
+/// <summary>尺寸预设</summary>
+public enum CardSizePreset
+{
+    /// <summary>小：240x200</summary>
+    Small,
+    /// <summary>中：320x280（默认）</summary>
+    Medium,
+    /// <summary>大：420x360</summary>
+    Large,
+    /// <summary>自由（通过拖拽缩放把手自定义）</summary>
+    Free
 }
 
 /// <summary>拖入文件时的同步模式</summary>
@@ -63,6 +79,14 @@ public class CardModel
     [JsonPropertyName("collapsed")]
     public bool Collapsed { get; set; }
 
+    /// <summary>尺寸预设（small/medium/large/free）</summary>
+    [JsonPropertyName("sizePreset")]
+    public string SizePreset { get; set; } = "medium";
+
+    /// <summary>临时文件卡：存储目录路径</summary>
+    [JsonPropertyName("tempPath")]
+    public string? TempPath { get; set; }
+
     [JsonPropertyName("tags")]
     public List<string> Tags { get; set; } = new();
 
@@ -75,9 +99,25 @@ public class CardModel
     [JsonIgnore]
     public bool IsMapped => CardType == "mapping";
 
+    [JsonIgnore]
+    public bool IsTemp => CardType == "temp";
+
     /// <summary>是否绑定了一个有效目录</summary>
     [JsonIgnore]
     public bool IsBound => IsTarget && !string.IsNullOrWhiteSpace(BindPath) && Directory.Exists(BindPath);
+
+    /// <summary>是否隐藏在侧边栏中（不显示在桌面上）</summary>
+    [JsonPropertyName("isHidden")]
+    public bool IsHidden { get; set; }
+
+    /// <summary>获取尺寸预设对应的宽高</summary>
+    [JsonIgnore]
+    public (double w, double h) PresetSize => SizePreset switch
+    {
+        "small" => (240, 200),
+        "large" => (420, 360),
+        _ => (320, 280), // medium / free / 默认
+    };
 }
 
 /// <summary>卡片内的一个项目（快捷方式、文件、网址等）</summary>

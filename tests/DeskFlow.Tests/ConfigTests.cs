@@ -54,8 +54,7 @@ public class ConfigTests
     public void CreateDefault_Settings_AreSet()
     {
         var config = DeskFlowConfig.CreateDefault();
-        Assert.Equal("liquid-dark", config.Settings.Theme);
-        Assert.Equal("#8B5CF6", config.Settings.AccentColor);
         Assert.Equal("liquid-glass", config.Settings.Theme);
+        Assert.Equal("#8B5CF6", config.Settings.AccentColor);
     }
 }

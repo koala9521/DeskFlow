@@ -32,8 +32,8 @@ public class DeskFlowConfig
             Position = new Position { X = 80, Y = 120 },
             Items = new List<CardItem>
             {
-                new() { Type = "shortcut", Name = "计算器", TargetPath = "calc.exe" },
-                new() { Type = "shortcut", Name = "记事本", TargetPath = "notepad.exe" },
+                new() { Type = "shortcut", Name = "计算器", TargetPath = Path.Combine(Environment.SystemDirectory, "calc.exe") },
+                new() { Type = "shortcut", Name = "记事本", TargetPath = Path.Combine(Environment.SystemDirectory, "notepad.exe") },
                 new() { Type = "separator", Name = "---" },
                 new() { Type = "folder", Name = "文档", TargetPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) },
                 new() { Type = "folder", Name = "桌面", TargetPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop) },

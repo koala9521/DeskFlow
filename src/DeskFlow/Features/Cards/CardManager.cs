@@ -32,7 +32,7 @@ public class CardManager : IDisposable
         _syncService = syncService;
     }
 
-    /// <summary>从配置加载所有卡片</summary>
+    /// <summary>从配置加载所有卡片（IsHidden 的卡片创建窗口但不显示）</summary>
     public void LoadFromConfig(List<CardModel> models)
     {
         CloseAll();
@@ -49,7 +49,8 @@ public class CardManager : IDisposable
         var card = new FloatingCard(model, _configService, _syncService);
         card.CardClosed += OnCardClosed;
         card.CardChanged += _ => CardsChanged?.Invoke();
-        card.Show();
+        if (!model.IsHidden)
+            card.Show();
         _cards.Add(card);
         return card;
     }
@@ -59,9 +60,15 @@ public class CardManager : IDisposable
     {
         var model = new CardModel
         {
-            Name = cardType == "target" ? "新目标收纳盒" : "新映射收纳盒",
+            Name = cardType switch
+            {
+                "target" => "新目标收纳盒",
+                "temp" => "新临时文件卡",
+                _ => "新映射收纳盒"
+            },
             CardType = cardType,
             SyncMode = cardType == "target" ? "copy" : "none",
+            SizePreset = "medium",
             Position = new Position
             {
                 X = 100 + (_cards.Count * 30),
@@ -85,10 +92,52 @@ public class CardManager : IDisposable
         foreach (var card in _cards)
         {
             if (anyVisible)
+            {
+                card.Model.IsHidden = true;
                 card.Hide();
+            }
             else
+            {
+                card.Model.IsHidden = false;
                 card.Show();
+            }
         }
+    }
+
+    /// <summary>切换指定卡片的显示状态（同步持久化 IsHidden）</summary>
+    public void ToggleVisibility(string cardId)
+    {
+        var card = _cards.FirstOrDefault(c => c.Model.Id == cardId);
+        if (card == null) return;
+
+        if (card.IsVisible)
+        {
+            card.Model.IsHidden = true;
+            card.Hide();
+        }
+        else
+        {
+            card.Model.IsHidden = false;
+            card.Show();
+        }
+    }
+
+    /// <summary>获取卡片缩略图数据（用于侧边栏显示）</summary>
+    public IEnumerable<(string id, string name, string type, ImageSource? icon, bool visible, bool hidden)> GetCardThumbnailData()
+    {
+        return _cards.Select(card =>
+        {
+            var model = card.Model;
+            // 取第一个非空项目的图标作为缩略图
+            ImageSource? icon = null;
+            var firstItem = model.Items.FirstOrDefault(i => !i.IsSeparator && i.TargetPath != null);
+            if (firstItem?.TargetPath != null)
+            {
+                icon = Features.Common.IconExtractor.ExtractLargeIcon(firstItem.TargetPath)
+                    ?? Features.Common.IconExtractor.ExtractSmallIcon(firstItem.TargetPath);
+            }
+            return (model.Id, model.Name, model.CardType, icon, card.IsVisible, model.IsHidden);
+        });
     }
 
     /// <summary>关闭所有卡片</summary>

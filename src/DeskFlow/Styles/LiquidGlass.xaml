@@ -68,31 +68,112 @@
     <!-- 公用控件样式                                                   -->
     <!-- ============================================================ -->
 
-    <!-- 图标按钮（液态玻璃风格） -->
+    <!-- 图标按钮（液态玻璃风格 — 带悬停光晕与缩放反馈） -->
     <Style x:Key="IconButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Width" Value="40" />
-        <Setter Property="Height" Value="40" />
+        <Setter Property="Width" Value="42" />
+        <Setter Property="Height" Value="42" />
+        <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <ScaleTransform ScaleX="1" ScaleY="1" />
+            </Setter.Value>
+        </Setter>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border
+                        x:Name="BgBorder"
                         Background="{TemplateBinding Background}"
-                        CornerRadius="10"
+                        CornerRadius="12"
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}">
+                        <Border.Effect>
+                            <DropShadowEffect
+                                x:Name="ShadowEffect"
+                                Color="#40000000"
+                                BlurRadius="0"
+                                ShadowDepth="0"
+                                Opacity="0" />
+                        </Border.Effect>
                         <ContentPresenter
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="ShadowEffect"
+                                            Storyboard.TargetProperty="BlurRadius"
+                                            To="12" Duration="0:0:0.15" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="ShadowEffect"
+                                            Storyboard.TargetProperty="ShadowDepth"
+                                            To="3" Duration="0:0:0.15" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="ShadowEffect"
+                                            Storyboard.TargetProperty="Opacity"
+                                            To="0.6" Duration="0:0:0.15" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleX)"
+                                            To="1.08" Duration="0:0:0.15"
+                                            DecelerationRatio="0.5" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleY)"
+                                            To="1.08" Duration="0:0:0.15"
+                                            DecelerationRatio="0.5" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="ShadowEffect"
+                                            Storyboard.TargetProperty="BlurRadius"
+                                            To="0" Duration="0:0:0.2" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="ShadowEffect"
+                                            Storyboard.TargetProperty="ShadowDepth"
+                                            To="0" Duration="0:0:0.2" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="ShadowEffect"
+                                            Storyboard.TargetProperty="Opacity"
+                                            To="0" Duration="0:0:0.2" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleX)"
+                                            To="1" Duration="0:0:0.2"
+                                            DecelerationRatio="0.5" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleY)"
+                                            To="1" Duration="0:0:0.2"
+                                            DecelerationRatio="0.5" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                             <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation
+                                            Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleX)"
+                                            To="0.95" Duration="0:0:0.08" />
+                                        <DoubleAnimation
+                                            Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleY)"
+                                            To="0.95" Duration="0:0:0.08" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
                             <Setter Property="Background" Value="{StaticResource AccentBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -101,17 +182,19 @@
         </Setter>
     </Style>
 
-    <!-- 标题按钮（关闭/最小化等） -->
+    <!-- 标题按钮（关闭/最小化等，带悬停过渡） -->
     <Style x:Key="TitleButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Width" Value="28" />
         <Setter Property="Height" Value="28" />
+        <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border
+                        x:Name="Bg"
                         Background="{TemplateBinding Background}"
                         CornerRadius="6">
                         <ContentPresenter
@@ -121,7 +204,28 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="Bg"
+                                            Storyboard.TargetProperty="Background.Color"
+                                            To="{StaticResource LGAccentSoft}"
+                                            Duration="0:0:0.15" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <ColorAnimation
+                                            Storyboard.TargetName="Bg"
+                                            Storyboard.TargetProperty="Background.Color"
+                                            To="Transparent"
+                                            Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -144,18 +248,16 @@
                         BorderThickness="{TemplateBinding BorderThickness}"
                         Padding="4">
                         <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- 图标占位 32x32 -->
+                            <!-- 图标占位 32x32（支持 Image 和 Text） -->
                             <Border
                                 Width="32" Height="32"
                                 CornerRadius="8"
                                 Background="{StaticResource AccentSoftBrush}"
                                 HorizontalAlignment="Center">
-                                <TextBlock
-                                    Text="{TemplateBinding Content}"
-                                    FontSize="16"
+                                <ContentPresenter
+                                    Content="{TemplateBinding Content}"
                                     HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Foreground="{StaticResource TextPrimaryBrush}" />
+                                    VerticalAlignment="Center" />
                             </Border>
                             <!-- 名称 -->
                             <TextBlock

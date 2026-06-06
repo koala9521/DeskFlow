@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "DeskFlow/0.2.0": {
+        "runtime": {
+          "DeskFlow.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "DeskFlow/0.2.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

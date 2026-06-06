@@ -30,7 +30,6 @@
                 Grid.Row="0"
                 Background="Transparent"
                 MouseLeftButtonDown="OnTitleBarMouseDown"
-                MouseMove="OnTitleBarMouseMove"
                 CornerRadius="16,16,0,0"
                 Padding="8,0">
                 <Grid>
@@ -105,21 +104,55 @@
                 </StackPanel>
             </Border>
 
-            <!-- ========== 内容区域 ========== -->
-            <ScrollViewer
-                Grid.Row="2"
-                VerticalScrollBarVisibility="Auto"
-                HorizontalScrollBarVisibility="Disabled"
-                Background="Transparent"
-                Margin="4">
-                <WrapPanel
-                    x:Name="ItemsPanel"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Center"
+            <!-- ========== 内容区域（含导航栏） ========== -->
+            <Grid Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 深度导航栏（默认隐藏） -->
+                <Border x:Name="NavBar" Grid.Row="0" Visibility="Collapsed"
+                        Background="{StaticResource AccentSoftBrush}" Height="28"
+                        CornerRadius="6" Padding="4,0" Margin="4,2,4,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <!-- 返回按钮 -->
+                        <Button x:Name="BackBtn" Grid.Column="0"
+                                Style="{StaticResource TitleButtonStyle}"
+                                Width="22" Height="22"
+                                Click="OnNavBackClick"
+                                ToolTip="返回上级"
+                                Visibility="Collapsed">
+                            <TextBlock Text="←" FontSize="12" />
+                        </Button>
+                        <!-- 当前路径 -->
+                        <TextBlock x:Name="NavPathText" Grid.Column="1"
+                                   FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" Margin="4,0,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Border>
+
+                <!-- 项目列表 -->
+                <ScrollViewer
+                    Grid.Row="1"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled"
+                    Background="Transparent"
                     Margin="4">
-                    <!-- 项目通过代码动态添加 -->
-                </WrapPanel>
-            </ScrollViewer>
+                    <WrapPanel
+                        x:Name="ItemsPanel"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Margin="4">
+                        <!-- 项目通过代码动态添加 -->
+                    </WrapPanel>
+                </ScrollViewer>
+            </Grid>
 
             <!-- ========== 底部操作栏 ========== -->
             <Border
