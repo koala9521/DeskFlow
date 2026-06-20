@@ -9,21 +9,24 @@
     <!-- 颜色定义 -->
     <Color x:Key="LGBgBase">#14141E</Color>
     <Color x:Key="LGBgCard">#1E1E2D</Color>
-    <Color x:Key="LGAccent">#8B5CF6</Color>
-    <Color x:Key="LGAccentHover">#A78BFA</Color>
-    <Color x:Key="LGAccentSoft">#2D1B69</Color>
+    <Color x:Key="LGAccent">#2563EB</Color>
+    <Color x:Key="LGAccentHover">#60A5FA</Color>
+    <Color x:Key="LGAccentSoft">#172554</Color>
     <Color x:Key="LGTextPrimary">#E8E8F0</Color>
     <Color x:Key="LGTextSecondary">#8888A0</Color>
     <Color x:Key="LGBorder">#1AFFFFFF</Color>
     <Color x:Key="LGBorderHover">#2EFFFFFF</Color>
     <Color x:Key="LGShadow">#40000000</Color>
-    <Color x:Key="LGScrollbar">#408B5CF6</Color>
+    <Color x:Key="LGScrollbar">#402563EB</Color>
     <Color x:Key="LGDanger">#EF4444</Color>
     <Color x:Key="LGSuccess">#22C55E</Color>
 
     <!-- 笔刷 -->
     <SolidColorBrush x:Key="BgBaseBrush" Color="{StaticResource LGBgBase}" />
     <SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource LGBgCard}" />
+    <SolidColorBrush x:Key="WindowSurfaceBrush" Color="{StaticResource LGBgCard}" />
+    <SolidColorBrush x:Key="WindowPanelBrush" Color="#D814141E" />
+    <SolidColorBrush x:Key="WindowSubtleBrush" Color="#2A2563EB" />
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource LGAccent}" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource LGAccentHover}" />
     <SolidColorBrush x:Key="AccentSoftBrush" Color="{StaticResource LGAccentSoft}" />

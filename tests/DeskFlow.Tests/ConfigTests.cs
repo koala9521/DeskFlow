@@ -55,6 +55,44 @@ public class ConfigTests
     {
         var config = DeskFlowConfig.CreateDefault();
         Assert.Equal("liquid-glass", config.Settings.Theme);
-        Assert.Equal("#8B5CF6", config.Settings.AccentColor);
+        Assert.Equal("#2563EB", config.Settings.AccentColor);
+        Assert.Equal(DeskFlowConfig.CurrentVersion, config.Version);
+        Assert.Null(config.Settings.OpenPanelHotkey);
+        Assert.Null(config.Settings.ToggleCardsHotkey);
+        Assert.All(config.DockBar.Items, item => Assert.True(string.IsNullOrWhiteSpace(item.Hotkey)));
+    }
+
+    [Fact]
+    public void MigrateLoadedConfig_UpgradesLegacyDefaultsAndUnsupportedHotkeys()
+    {
+        var config = DeskFlowConfig.CreateDefault();
+        config.Version = 2;
+        config.Settings.AccentColor = "#8B5CF6";
+        config.Settings.OpenPanelHotkey = "CapsLock+1";
+        config.Settings.ToggleCardsHotkey = " ctrl+alt+2 ";
+        config.DockBar.Items[0].Hotkey = "CapsLock+2";
+        config.DockBar.Items[1].Hotkey = "win+shift+t";
+
+        var changed = ConfigService.MigrateLoadedConfig(config);
+
+        Assert.True(changed);
+        Assert.Equal(DeskFlowConfig.CurrentVersion, config.Version);
+        Assert.Equal("#2563EB", config.Settings.AccentColor);
+        Assert.Null(config.Settings.OpenPanelHotkey);
+        Assert.Equal("Ctrl+Alt+2", config.Settings.ToggleCardsHotkey);
+        Assert.Null(config.DockBar.Items[0].Hotkey);
+        Assert.Equal("Win+Shift+T", config.DockBar.Items[1].Hotkey);
+    }
+
+    [Fact]
+    public void MigrateLoadedConfig_LeavesCurrentConfigUntouched()
+    {
+        var config = DeskFlowConfig.CreateDefault();
+
+        var changed = ConfigService.MigrateLoadedConfig(config);
+
+        Assert.False(changed);
+        Assert.Equal(DeskFlowConfig.CurrentVersion, config.Version);
+        Assert.Equal("#2563EB", config.Settings.AccentColor);
     }
 }

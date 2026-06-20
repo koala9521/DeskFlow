@@ -14,12 +14,12 @@
 
     <Border
         CornerRadius="16"
-        Background="#E81E1E2D"
+        Background="{DynamicResource WindowSurfaceBrush}"
         BorderBrush="{StaticResource BorderBrush}"
         BorderThickness="1">
         <Border.Style>
             <Style TargetType="Border">
-                <Setter Property="Background" Value="#E81E1E2D" />
+                <Setter Property="Background" Value="{DynamicResource WindowSurfaceBrush}" />
             </Style>
         </Border.Style>
 
@@ -56,7 +56,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- 左侧导航 -->
-                <Border Grid.Column="0" Background="#14141E44" Padding="8,0">
+                <Border Grid.Column="0" Background="{DynamicResource WindowPanelBrush}" Padding="8,0">
                     <StackPanel VerticalAlignment="Top" Margin="0,8,0,0">
                         <RadioButton x:Name="NavCards"      GroupName="Nav" Content="📦  卡片管理"   IsChecked="True"  Style="{StaticResource NavRadioStyle}" />
                         <RadioButton x:Name="NavDock"       GroupName="Nav" Content="📌  侧边栏设置"                   Style="{StaticResource NavRadioStyle}" />
@@ -72,7 +72,7 @@
                         <ScrollViewer x:Name="PageCards" Visibility="Visible" Background="Transparent">
                             <StackPanel>
                                 <TextBlock Text="卡片管理" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                                <TextBlock Text="管理所有浮动卡片，点击开关控制显示/隐藏" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,16" />
+                                <TextBlock Text="管理所有浮动卡片，开关会直接同步桌面上的显示状态" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,16" />
                                 <ItemsControl x:Name="CardList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -84,17 +84,21 @@
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Grid.Column="0" Text="{Binding DisplayIcon}" FontSize="20" VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding CardName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                                                        <TextBlock Text="{Binding TypeLabel}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        <TextBlock Text="{Binding Subtitle}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
                                                     </StackPanel>
-                                                    <ToggleButton Grid.Column="2" IsChecked="{Binding IsVisible}" Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,4,0" />
-                                                    <Button Grid.Column="3" x:Name="RenameCardBtn" Style="{StaticResource TitleButtonStyle}" Width="28" Height="28" Tag="{Binding CardId}" ToolTip="重命名">
+                                                    <Border Grid.Column="2" Background="{StaticResource AccentSoftBrush}" CornerRadius="8" Padding="8,3" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding SizeLabel}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    </Border>
+                                                    <ToggleButton Grid.Column="3" x:Name="CardVisibleToggle" IsChecked="{Binding IsVisible}" Tag="{Binding CardId}" Style="{StaticResource ToggleSwitchStyle}" Margin="0,0,4,0" ToolTip="显示或隐藏卡片" />
+                                                    <Button Grid.Column="4" x:Name="RenameCardBtn" Style="{StaticResource TitleButtonStyle}" Width="28" Height="28" Tag="{Binding CardId}" ToolTip="重命名">
                                                         <TextBlock Text="✎" FontSize="12" />
                                                     </Button>
-                                                    <Button Grid.Column="4" x:Name="DeleteCardBtn" Style="{StaticResource TitleButtonStyle}" Width="28" Height="28" Tag="{Binding CardId}" ToolTip="删除卡片">
+                                                    <Button Grid.Column="5" x:Name="DeleteCardBtn" Style="{StaticResource TitleButtonStyle}" Width="28" Height="28" Tag="{Binding CardId}" ToolTip="删除卡片">
                                                         <TextBlock Text="🗑" FontSize="12" />
                                                     </Button>
                                                 </Grid>
@@ -139,22 +143,61 @@
                                     <RadioButton Grid.Column="0" x:Name="WidthNarrow" GroupName="DockWidth" Content="窄（48px）" Style="{StaticResource PositionRadioStyle}" />
                                     <RadioButton Grid.Column="1" x:Name="WidthWide"   GroupName="DockWidth" Content="宽（64px）" Style="{StaticResource PositionRadioStyle}" />
                                 </Grid>
+                                <Border Background="#12000000" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,16">
+                                    <StackPanel>
+                                        <TextBlock Text="全局快捷键" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                        <TextBlock Text="默认留空，不抢占你平时常用的组合键" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,12" />
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="140" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="打开控制面板" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" />
+                                            <TextBlock Grid.Column="1" x:Name="OpenPanelHotkeyText" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            <Button Grid.Column="2" x:Name="EditOpenPanelHotkeyBtn" Style="{StaticResource SettingsButton}" Content="编辑" Margin="8,0,6,0" />
+                                            <Button Grid.Column="3" x:Name="ClearOpenPanelHotkeyBtn" Style="{StaticResource TitleButtonStyle}" ToolTip="清空">
+                                                <TextBlock Text="✕" />
+                                            </Button>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="140" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="显示/隐藏全部卡片" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" />
+                                            <TextBlock Grid.Column="1" x:Name="ToggleCardsHotkeyText" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            <Button Grid.Column="2" x:Name="EditToggleCardsHotkeyBtn" Style="{StaticResource SettingsButton}" Content="编辑" Margin="8,0,6,0" />
+                                            <Button Grid.Column="3" x:Name="ClearToggleCardsHotkeyBtn" Style="{StaticResource TitleButtonStyle}" ToolTip="清空">
+                                                <TextBlock Text="✕" />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock Text="快捷项目" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                                <TextBlock Text="添加常用软件到侧边栏，鼠标悬停可快速启动" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8" />
+                                <TextBlock Text="添加常用软件到侧边栏，也可以为单个项目指定全局快捷键" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8" />
                                 <ItemsControl x:Name="DockItemList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border CornerRadius="10" Background="#1AFFFFFF" Padding="10,6" Margin="0,0,0,6">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Grid.Column="0" Text="⚡" FontSize="16" VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="1" Margin="8,0">
                                                         <TextBlock Text="{Binding ItemName}" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" />
                                                         <TextBlock Text="{Binding ItemPath}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding HotkeyDisplay}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
                                                     </StackPanel>
-                                                    <Button Grid.Column="2" x:Name="RemoveDockBtn" Style="{StaticResource TitleButtonStyle}" Width="24" Height="24" Tag="{Binding ItemIndex}" ToolTip="移除">
+                                                    <Button Grid.Column="2" x:Name="EditDockHotkeyBtn" Style="{StaticResource SettingsButton}" Height="28" Tag="{Binding ItemIndex}" Content="热键" Margin="0,0,6,0" />
+                                                    <Button Grid.Column="3" x:Name="RemoveDockHotkeyBtn" Style="{StaticResource TitleButtonStyle}" Width="24" Height="24" Tag="{Binding ItemIndex}" ToolTip="清空热键">
+                                                        <TextBlock Text="⌫" FontSize="10" />
+                                                    </Button>
+                                                    <Button Grid.Column="4" x:Name="RemoveDockBtn" Style="{StaticResource TitleButtonStyle}" Width="24" Height="24" Tag="{Binding ItemIndex}" ToolTip="移除">
                                                         <TextBlock Text="✕" FontSize="10" Foreground="{StaticResource DangerBrush}" />
                                                     </Button>
                                                 </Grid>
@@ -170,7 +213,7 @@
                         <ScrollViewer x:Name="PageAppearance" Visibility="Collapsed" Background="Transparent">
                             <StackPanel>
                                 <TextBlock Text="外观设置" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                                <TextBlock Text="自定义 DeskFlow 的视觉风格" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,16" />
+                                <TextBlock Text="当前先以单色风格为主，优先保证清晰和一致性" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,16" />
 	                                <TextBlock Text="主题" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
 	                                <Grid Margin="0,0,0,16">
 	                                    <Grid.ColumnDefinitions>
@@ -188,14 +231,14 @@
 	                                </Grid>
 
 	<TextBlock Text="强调色" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                                <StackPanel Orientation="Horizontal">
+                                <WrapPanel ItemHeight="32" ItemWidth="32">
                                     <Button Width="32" Height="32" Tag="#8B5CF6"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#8B5CF6" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
-                                    <Button Width="32" Height="32" Tag="#3B82F6"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#3B82F6" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
-                                    <Button Width="32" Height="32" Tag="#EC4899"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#EC4899" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
-                                    <Button Width="32" Height="32" Tag="#F59E0B"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#F59E0B" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
-                                    <Button Width="32" Height="32" Tag="#10B981"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#10B981" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
-                                    <Button Width="32" Height="32" Tag="#EF4444"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#EF4444" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
-                                </StackPanel>
+                                    <Button Width="32" Height="32" Tag="#2563EB"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#2563EB" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
+                                    <Button Width="32" Height="32" Tag="#0F766E"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#0F766E" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
+                                    <Button Width="32" Height="32" Tag="#C2410C"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#C2410C" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
+                                    <Button Width="32" Height="32" Tag="#B91C1C"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#B91C1C" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
+                                    <Button Width="32" Height="32" Tag="#4F46E5"><Button.Template><ControlTemplate TargetType="Button"><Border CornerRadius="8" Background="#4F46E5" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"/></ControlTemplate></Button.Template></Button>
+                                </WrapPanel>
                             </StackPanel>
                         </ScrollViewer>
 
@@ -203,7 +246,7 @@
                         <ScrollViewer x:Name="PageAbout" Visibility="Collapsed" Background="Transparent">
                             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,40,0,0">
                                 <TextBlock Text="DeskFlow" FontSize="28" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-                                <TextBlock Text="v0.1.0" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,4,0,12" />
+                                <TextBlock Text="v0.3.0" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,4,0,12" />
                                 <TextBlock Text="个人桌面优化工具" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" />
                                 <TextBlock Text="液态玻璃 · 浮动卡片 · 文件同步" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                                 <TextBlock Text="C# .NET 10 WPF" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,4,0,20" />
@@ -215,7 +258,7 @@
             </Grid>
 
             <!-- ===== 底部状态栏 ===== -->
-            <Border Grid.Row="2" CornerRadius="0,0,16,16" Background="#14141E44" Padding="16,0">
+            <Border Grid.Row="2" CornerRadius="0,0,16,16" Background="{DynamicResource WindowPanelBrush}" Padding="16,0">
                 <Grid>
                     <TextBlock x:Name="StatusText" Text="就绪" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

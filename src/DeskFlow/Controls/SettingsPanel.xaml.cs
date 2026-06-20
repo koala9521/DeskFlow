@@ -2,87 +2,136 @@ using DeskFlow.Features.Cards.Models;
 using DeskFlow.Features.Common;
 using DeskFlow.Features.Settings;
 using Microsoft.Win32;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace DeskFlow.Controls;
 
-/// <summary>设置面板 — 主控制界面（所有事件在代码中注册，避免 XAML 初始化空引用）</summary>
+/// <summary>
+/// 设置面板主窗口。
+/// 这里统一负责：
+/// 1. 把配置模型映射成界面可显示的数据。
+/// 2. 处理用户在设置界面的即时操作。
+/// 3. 在需要时把修改立即保存并回推到主程序。
+/// </summary>
 public partial class SettingsPanel : Window
 {
     private readonly ConfigService _configService;
     private DeskFlowConfig _config;
     private readonly Action<DeskFlowConfig> _onApply;
 
-    // 卡片视图模型
-    private sealed record CardViewModel(string CardId, string CardName, string DisplayIcon, string TypeLabel, string SizeLabel, bool IsVisible = true);
-    private sealed record DockViewModel(string ItemName, string ItemPath, int ItemIndex);
+    /// <summary>
+    /// 卡片管理页使用的轻量视图模型。
+    /// 只保留界面显示所需字段，避免直接把完整 CardModel 暴露给模板。
+    /// </summary>
+    private sealed class CardViewModel
+    {
+        public required string CardId { get; init; }
+        public required string CardName { get; init; }
+        public required string DisplayIcon { get; init; }
+        public required string Subtitle { get; init; }
+        public required string SizeLabel { get; init; }
+        public bool IsVisible { get; init; }
+    }
+
+    /// <summary>
+    /// 侧边栏项目列表使用的轻量视图模型。
+    /// </summary>
+    private sealed class DockViewModel
+    {
+        public required string ItemName { get; init; }
+        public required string ItemPath { get; init; }
+        public required int ItemIndex { get; init; }
+        public required string HotkeyDisplay { get; init; }
+    }
 
     public SettingsPanel(ConfigService configService, DeskFlowConfig config, Action<DeskFlowConfig> onApply)
     {
-        InitializeComponent(); // 先初始化，x:Name 字段在此之后才可用
+        InitializeComponent();
 
         _configService = configService;
         _config = config;
         _onApply = onApply;
 
-        // ===== 所有事件在 InitializeComponent 之后手动注册 =====
-        // 标题栏
+        BindStaticEvents();
+
+        Loaded += (_, _) =>
+        {
+            ReloadAll();
+            ThemeManager.ApplyToAllWindows(_config.Settings.ThemeEnum, _config.Settings.AccentColor);
+        };
+    }
+
+    /// <summary>
+    /// 统一绑定静态控件事件。
+    /// 这样构造函数保持清晰，后续也更容易排查某个按钮或开关的行为。
+    /// </summary>
+    private void BindStaticEvents()
+    {
         MinBtn.Click += (_, _) => Hide();
         CloseBtn.Click += (_, _) => { ApplySettings(); Close(); };
+        SaveBtn.Click += (_, _) => ApplySettings();
+        ExportBtn.Click += (_, _) => OnExportConfig();
 
-        // 导航
         NavCards.Checked += (_, _) => ShowNavPage(PageCards);
         NavDock.Checked += (_, _) => ShowNavPage(PageDock);
         NavAppearance.Checked += (_, _) => ShowNavPage(PageAppearance);
         NavAbout.Checked += (_, _) => ShowNavPage(PageAbout);
 
-        // 卡片管理
         AddMappingBtn.Click += (_, _) => AddCard("mapping");
         AddTargetBtn.Click += (_, _) => AddCard("target");
         AddTempBtn.Click += (_, _) => AddCard("temp");
 
-        // 侧边栏位置
-        PosLeft.Checked += (_, _) => _config.DockBar.Position = "left";
-        PosRight.Checked += (_, _) => _config.DockBar.Position = "right";
-        PosTop.Checked += (_, _) => _config.DockBar.Position = "top";
-        PosBottom.Checked += (_, _) => _config.DockBar.Position = "bottom";
-        AutoHideCheck.Checked += (_, _) => _config.DockBar.AutoHide = true;
-        AutoHideCheck.Unchecked += (_, _) => _config.DockBar.AutoHide = false;
-        WidthNarrow.Checked += (_, _) => _config.DockBar.Width = 48;
-        WidthWide.Checked += (_, _) => _config.DockBar.Width = 64;
+        PosLeft.Checked += (_, _) => SetDockPosition("left");
+        PosRight.Checked += (_, _) => SetDockPosition("right");
+        PosTop.Checked += (_, _) => SetDockPosition("top");
+        PosBottom.Checked += (_, _) => SetDockPosition("bottom");
+        AutoHideCheck.Checked += (_, _) => SetDockAutoHide(true);
+        AutoHideCheck.Unchecked += (_, _) => SetDockAutoHide(false);
+        WidthNarrow.Checked += (_, _) => SetDockWidth(48);
+        WidthWide.Checked += (_, _) => SetDockWidth(64);
         AddDockItemBtn.Click += (_, _) => OnAddDockItem();
 
-        // 外观
-        ThemeBlack.Checked += (_, _) => _config.Settings.Theme = "black";
-        ThemeWhite.Checked += (_, _) => _config.Settings.Theme = "white";
-        ThemeTransparent.Checked += (_, _) => _config.Settings.Theme = "transparent";
-        ThemeAcrylic.Checked += (_, _) => _config.Settings.Theme = "acrylic";
-        ThemeMica.Checked += (_, _) => _config.Settings.Theme = "mica";
-        ThemeLiquidGlass.Checked += (_, _) => _config.Settings.Theme = "liquid-glass";
+        EditOpenPanelHotkeyBtn.Click += (_, _) => EditGlobalHotkey(
+            "Open control panel",
+            () => _config.Settings.OpenPanelHotkey,
+            value => _config.Settings.OpenPanelHotkey = value);
+        ClearOpenPanelHotkeyBtn.Click += (_, _) => ClearGlobalHotkey(
+            () => _config.Settings.OpenPanelHotkey = null);
+        EditToggleCardsHotkeyBtn.Click += (_, _) => EditGlobalHotkey(
+            "Toggle all cards",
+            () => _config.Settings.ToggleCardsHotkey,
+            value => _config.Settings.ToggleCardsHotkey = value);
+        ClearToggleCardsHotkeyBtn.Click += (_, _) => ClearGlobalHotkey(
+            () => _config.Settings.ToggleCardsHotkey = null);
 
-        // 颜色选择按钮（x:Name 不方便，用 Tag 遍历）
-        foreach (var child in GetColorButtons())
+        ThemeBlack.Checked += (_, _) => PreviewTheme("black");
+        ThemeWhite.Checked += (_, _) => PreviewTheme("white");
+        ThemeTransparent.Checked += (_, _) => PreviewTheme("transparent");
+        ThemeAcrylic.Checked += (_, _) => PreviewTheme("acrylic");
+        ThemeMica.Checked += (_, _) => PreviewTheme("mica");
+        ThemeLiquidGlass.Checked += (_, _) => PreviewTheme("liquid-glass");
+
+        foreach (var colorButton in GetColorButtons())
         {
-            if (child is Button btn && btn.Tag is string color)
-                btn.Click += (_, _) => _config.Settings.AccentColor = color;
+            if (colorButton.Tag is string color)
+                colorButton.Click += (_, _) => PreviewAccent(color);
         }
 
-        // 关于
-        ExportBtn.Click += (_, _) => OnExportConfig();
-
-        // 保存
-        SaveBtn.Click += (_, _) => { ApplySettings(); };
-
-        // ===== XAML 初始化完成后加载数据 =====
-        Loaded += (_, _) =>
-        {
-            ReloadAll();
-            ThemeManager.ApplyTheme(this, _config.Settings.ThemeEnum);
-        };
+        CardList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnCardListButtonClick));
+        CardList.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler(OnCardVisibilityChanged));
+        CardList.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler(OnCardVisibilityChanged));
+        DockItemList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnDockListButtonClick));
     }
 
-    #region 导航
-
+    /// <summary>
+    /// 切换左侧导航对应的页面。
+    /// </summary>
     private void ShowNavPage(ScrollViewer active)
     {
         PageCards.Visibility = active == PageCards ? Visibility.Visible : Visibility.Collapsed;
@@ -91,10 +140,10 @@ public partial class SettingsPanel : Window
         PageAbout.Visibility = active == PageAbout ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    #endregion
-
-    #region 数据加载
-
+    /// <summary>
+    /// 一次性刷新设置面板全部数据。
+    /// 在窗口初次打开时调用，确保界面状态与配置一致。
+    /// </summary>
     private void ReloadAll()
     {
         RefreshCardList();
@@ -102,200 +151,266 @@ public partial class SettingsPanel : Window
         LoadAppearance();
     }
 
+    /// <summary>
+    /// 重新生成卡片列表的界面数据。
+    /// 这里故意做一次投影，便于把底层模型转换成更适合显示的文本和标记。
+    /// </summary>
     private void RefreshCardList()
     {
-        var vms = _config.Cards.Select(c =>
+        CardList.ItemsSource = _config.Cards.Select(card => new CardViewModel
         {
-            var sizeLabel = c.SizePreset switch
+            CardId = card.Id,
+            CardName = card.Name,
+            DisplayIcon = card.CardType switch
             {
-                "small" => "小",
-                "large" => "大",
-                _ => "中"
-            };
-            return new CardViewModel(
-                c.Id,
-                c.Name,
-                c.IsTemp ? "📋" : c.IsTarget ? "📂" : "📦",
-                c.IsTemp ? "临时文件卡" : c.IsTarget ? "目标收纳盒" : "映射收纳盒",
-                sizeLabel,
-                true
-            );
+                "target" => "T",
+                "temp" => "P",
+                _ => "M"
+            },
+            Subtitle = $"{card.CardType} | {(card.IsHidden ? "hidden" : "visible")}",
+            SizeLabel = card.SizePreset switch
+            {
+                "small" => "S",
+                "large" => "L",
+                _ => "M"
+            },
+            IsVisible = !card.IsHidden
         }).ToList();
-        CardList.ItemsSource = vms;
-
-        // 只绑定一次事件，避免泄漏
-        CardList.ItemContainerGenerator.StatusChanged -= OnCardListGenerated;
-        CardList.ItemContainerGenerator.StatusChanged += OnCardListGenerated;
 
         UpdateStatusBar();
     }
 
-    /// <summary>卡片列表渲染完成后，为每个按钮注册事件</summary>
-    private void OnCardListGenerated(object? sender, EventArgs e)
-    {
-        if (CardList.ItemContainerGenerator.Status != GeneratorStatus.ContainersGenerated) return;
-
-        foreach (var item in CardList.Items)
-        {
-            var container = CardList.ItemContainerGenerator.ContainerFromItem(item) as ContentPresenter;
-            if (container == null) continue;
-
-            // 删除按钮
-            var deleteBtn = FindVisualChild<Button>(container, "DeleteCardBtn");
-            if (deleteBtn != null)
-            {
-                deleteBtn.Click -= OnDeleteCardClick;
-                deleteBtn.Click += OnDeleteCardClick;
-            }
-
-            // 重命名按钮
-            var renameBtn = FindVisualChild<Button>(container, "RenameCardBtn");
-            if (renameBtn != null)
-            {
-                renameBtn.Click -= OnRenameCardClick;
-                renameBtn.Click += OnRenameCardClick;
-            }
-        }
-    }
-
-    /// <summary>侧边栏项目列表渲染完成后，为移除按钮注册事件</summary>
-    private void OnDockListGenerated(object? sender, EventArgs e)
-    {
-        if (DockItemList.ItemContainerGenerator.Status != GeneratorStatus.ContainersGenerated) return;
-
-        foreach (var item in DockItemList.Items)
-        {
-            var container = DockItemList.ItemContainerGenerator.ContainerFromItem(item) as ContentPresenter;
-            if (container == null) continue;
-            var btn = FindVisualChild<Button>(container, "RemoveDockBtn");
-            if (btn != null)
-            {
-                btn.Click -= OnRemoveDockClick;
-                btn.Click += OnRemoveDockClick;
-            }
-        }
-    }
-
+    /// <summary>
+    /// 把当前侧边栏配置回填到设置界面。
+    /// </summary>
     private void LoadDockSettings()
     {
-        switch (_config.DockBar.Position)
-        {
-            case "left": PosLeft.IsChecked = true; break;
-            case "right": PosRight.IsChecked = true; break;
-            case "top": PosTop.IsChecked = true; break;
-            case "bottom": PosBottom.IsChecked = true; break;
-            default: PosLeft.IsChecked = true; break;
-        }
+        PosLeft.IsChecked = _config.DockBar.Position == "left";
+        PosRight.IsChecked = _config.DockBar.Position == "right";
+        PosTop.IsChecked = _config.DockBar.Position == "top";
+        PosBottom.IsChecked = _config.DockBar.Position == "bottom";
 
         AutoHideCheck.IsChecked = _config.DockBar.AutoHide;
-
         WidthNarrow.IsChecked = _config.DockBar.Width <= 48;
         WidthWide.IsChecked = _config.DockBar.Width > 48;
 
-        var vms = _config.DockBar.Items.Select((di, i) =>
-            new DockViewModel(di.Name, di.TargetPath, i)
-        ).ToList();
-        DockItemList.ItemsSource = vms;
+        DockItemList.ItemsSource = _config.DockBar.Items.Select((item, index) => new DockViewModel
+        {
+            ItemName = item.Name,
+            ItemPath = item.TargetPath,
+            ItemIndex = index,
+            HotkeyDisplay = string.IsNullOrWhiteSpace(item.Hotkey) ? "No hotkey" : item.Hotkey
+        }).ToList();
 
-        // 为非移除按钮注册事件（只绑一次，避免泄漏）
-        DockItemList.ItemContainerGenerator.StatusChanged -= OnDockListGenerated;
-        DockItemList.ItemContainerGenerator.StatusChanged += OnDockListGenerated;
+        OpenPanelHotkeyText.Text = string.IsNullOrWhiteSpace(_config.Settings.OpenPanelHotkey)
+            ? "Not set"
+            : _config.Settings.OpenPanelHotkey;
+        ToggleCardsHotkeyText.Text = string.IsNullOrWhiteSpace(_config.Settings.ToggleCardsHotkey)
+            ? "Not set"
+            : _config.Settings.ToggleCardsHotkey;
     }
 
+    /// <summary>
+    /// 把外观配置回填到主题选项。
+    /// </summary>
     private void LoadAppearance()
     {
-        // 根据主题名选中对应的 RadioButton
-        var theme = _config.Settings.Theme;
-        if (theme == "black") ThemeBlack.IsChecked = true;
-        else if (theme == "white") ThemeWhite.IsChecked = true;
-        else if (theme == "transparent") ThemeTransparent.IsChecked = true;
-        else if (theme == "acrylic") ThemeAcrylic.IsChecked = true;
-        else if (theme == "mica") ThemeMica.IsChecked = true;
-        else ThemeLiquidGlass.IsChecked = true; // 默认
+        ThemeBlack.IsChecked = _config.Settings.Theme == "black";
+        ThemeWhite.IsChecked = _config.Settings.Theme == "white";
+        ThemeTransparent.IsChecked = _config.Settings.Theme == "transparent";
+        ThemeAcrylic.IsChecked = _config.Settings.Theme == "acrylic";
+        ThemeMica.IsChecked = _config.Settings.Theme == "mica";
+        ThemeLiquidGlass.IsChecked = _config.Settings.Theme == "liquid-glass";
     }
 
-    #endregion
+    private void SetDockPosition(string position)
+    {
+        _config.DockBar.Position = position;
+        ApplyLiveChanges("Updated dock position.");
+    }
 
-    #region 卡片操作
+    private void SetDockAutoHide(bool enabled)
+    {
+        _config.DockBar.AutoHide = enabled;
+        ApplyLiveChanges("Updated auto-hide.");
+    }
 
+    private void SetDockWidth(double width)
+    {
+        _config.DockBar.Width = width;
+        ApplyLiveChanges("Updated dock width.");
+    }
+
+    /// <summary>
+    /// 主题预览不会等用户点击“保存”才生效。
+    /// 这样用户能立刻看到切换结果，再决定是否保留。
+    /// </summary>
+    private void PreviewTheme(string theme)
+    {
+        _config.Settings.Theme = theme;
+        ThemeManager.ApplyToAllWindows(_config.Settings.ThemeEnum, _config.Settings.AccentColor);
+        StatusText.Text = "Theme preview updated.";
+    }
+
+    /// <summary>
+    /// 强调色预览与主题预览相同，都是即时反馈。
+    /// </summary>
+    private void PreviewAccent(string color)
+    {
+        _config.Settings.AccentColor = color;
+        ThemeManager.ApplyToAllWindows(_config.Settings.ThemeEnum, _config.Settings.AccentColor);
+        StatusText.Text = "Accent preview updated.";
+    }
+
+    /// <summary>
+    /// 从设置面板直接新增卡片。
+    /// target 卡需要先选择绑定目录；其余卡片按默认模板创建。
+    /// </summary>
     private void AddCard(string cardType)
     {
         if (cardType == "target")
         {
-            var dialog = new System.Windows.Forms.FolderBrowserDialog
+            using var dialog = new System.Windows.Forms.FolderBrowserDialog
             {
-                Description = "选择目标收纳盒绑定的文件夹"
+                Description = "Choose target folder"
             };
-            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
 
-            var card = new CardModel
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                return;
+
+            _config.Cards.Add(new CardModel
             {
-                Name = $"📂 {Path.GetFileName(dialog.SelectedPath)}",
+                Name = $"Target {Path.GetFileName(dialog.SelectedPath)}",
                 CardType = "target",
                 BindPath = dialog.SelectedPath,
                 SyncMode = "copy",
                 Position = new Position { X = 100 + _config.Cards.Count * 30, Y = 100 + _config.Cards.Count * 30 }
-            };
-            _config.Cards.Add(card);
+            });
         }
         else
         {
-            var card = new CardModel
+            _config.Cards.Add(new CardModel
             {
-                Name = cardType == "temp" ? "新建临时文件卡" : "新建映射收纳盒",
-                CardType = cardType, // 确保 temp 类型正确传递
+                Name = cardType == "temp" ? "Temp Card" : "Mapping Card",
+                CardType = cardType,
                 SyncMode = "none",
                 Position = new Position { X = 100 + _config.Cards.Count * 30, Y = 100 + _config.Cards.Count * 30 }
-            };
-            _config.Cards.Add(card);
+            });
         }
 
         EnsureWorkspace();
         RefreshCardList();
+        ApplyLiveChanges("Added card.");
     }
 
-    private void OnDeleteCardClick(object? sender, RoutedEventArgs e)
+    /// <summary>
+    /// 卡片列表内部按钮统一走事件代理。
+    /// 这样不需要在模板生成后逐个找按钮再绑定事件，结构更稳。
+    /// </summary>
+    private void OnCardListButtonClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string cardId)
-        {
-            var card = _config.Cards.FirstOrDefault(c => c.Id == cardId);
-            if (card == null) return;
+        if (e.OriginalSource is not DependencyObject source)
+            return;
 
-            if (MessageBox.Show($"确定删除「{card.Name}」？\n卡片内的快捷方式不受影响。", "删除卡片",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        var button = FindAncestor<Button>(source);
+        if (button?.Tag is not string cardId)
+            return;
+
+        var card = _config.Cards.FirstOrDefault(item => item.Id == cardId);
+        if (card == null)
+            return;
+
+        if (button.Name == "DeleteCardBtn")
+        {
+            if (MessageBox.Show(
+                    $"Delete card \"{card.Name}\"?",
+                    "Delete card",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
                 return;
+            }
 
             _config.Cards.Remove(card);
-            foreach (var ws in _config.Workspaces)
-                ws.Cards.Remove(cardId);
+            foreach (var workspace in _config.Workspaces)
+                workspace.Cards.Remove(cardId);
 
             RefreshCardList();
+            ApplyLiveChanges("Deleted card.");
+            return;
         }
-    }
 
-    /// <summary>修改卡片名称</summary>
-    private void OnRenameCardClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is string cardId)
+        if (button.Name == "RenameCardBtn")
         {
-            var card = _config.Cards.FirstOrDefault(c => c.Id == cardId);
-            if (card == null) return;
-
-            var input = new TextInputDialog("重命名卡片", "新名称:", card.Name);
+            var input = new TextInputDialog("Rename card", "Name:", card.Name);
             if (input.ShowDialog() == true)
             {
                 card.Name = input.InputText;
                 RefreshCardList();
+                ApplyLiveChanges("Renamed card.");
             }
         }
     }
 
-    private void OnRemoveDockClick(object? sender, RoutedEventArgs e)
+    /// <summary>
+    /// 卡片显隐开关的统一入口。
+    /// </summary>
+    private void OnCardVisibilityChanged(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is int index && index >= 0 && index < _config.DockBar.Items.Count)
+        if (e.OriginalSource is not DependencyObject source)
+            return;
+
+        var toggle = FindAncestor<ToggleButton>(source);
+        if (toggle?.Name != "CardVisibleToggle" || toggle.Tag is not string cardId)
+            return;
+
+        var card = _config.Cards.FirstOrDefault(item => item.Id == cardId);
+        if (card == null)
+            return;
+
+        card.IsHidden = toggle.IsChecked != true;
+        RefreshCardList();
+        ApplyLiveChanges("Updated card visibility.");
+    }
+
+    /// <summary>
+    /// 侧边栏列表内部按钮统一走事件代理。
+    /// </summary>
+    private void OnDockListButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source)
+            return;
+
+        var button = FindAncestor<Button>(source);
+        if (button?.Tag is not int index || index < 0 || index >= _config.DockBar.Items.Count)
+            return;
+
+        if (button.Name == "RemoveDockBtn")
         {
             _config.DockBar.Items.RemoveAt(index);
             LoadDockSettings();
+            ApplyLiveChanges("Removed dock shortcut.");
+            return;
+        }
+
+        if (button.Name == "EditDockHotkeyBtn")
+        {
+            var item = _config.DockBar.Items[index];
+            if (TryPromptHotkey($"Hotkey for {item.Name}", item.Hotkey, out var normalized))
+            {
+                item.Hotkey = normalized;
+                LoadDockSettings();
+                ApplyLiveChanges($"Updated hotkey for {item.Name}.");
+            }
+
+            return;
+        }
+
+        if (button.Name == "RemoveDockHotkeyBtn")
+        {
+            _config.DockBar.Items[index].Hotkey = null;
+            LoadDockSettings();
+            ApplyLiveChanges("Cleared dock item hotkey.");
         }
     }
 
@@ -303,124 +418,211 @@ public partial class SettingsPanel : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择要添加到侧边栏的程序",
-            Filter = "可执行文件 (*.exe)|*.exe|快捷方式 (*.lnk)|*.lnk|所有文件 (*.*)|*.*"
+            Title = "Choose app or shortcut",
+            Filter = "Programs and shortcuts (*.exe;*.lnk)|*.exe;*.lnk|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowDialog() != true)
+            return;
+
+        _config.DockBar.Items.Add(new DockItem
         {
-            _config.DockBar.Items.Add(new DockItem
-            {
-                Name = Path.GetFileNameWithoutExtension(dialog.FileName),
-                TargetPath = dialog.FileName
-            });
-            LoadDockSettings();
-        }
+            Name = Path.GetFileNameWithoutExtension(dialog.FileName),
+            TargetPath = dialog.FileName,
+            Hotkey = null
+        });
+
+        LoadDockSettings();
+        ApplyLiveChanges("Added dock shortcut.");
     }
 
+    /// <summary>
+    /// 新增卡片后确保至少有一个工作区，并把新卡片挂进去。
+    /// </summary>
     private void EnsureWorkspace()
     {
         if (_config.Workspaces.Count == 0)
         {
-            _config.Workspaces.Add(new Workspace { Id = "ws_main", Name = "主工作区" });
+            _config.Workspaces.Add(new Workspace
+            {
+                Id = "ws_main",
+                Name = "Main workspace"
+            });
         }
-        var lastCard = _config.Cards[^1];
-        if (!_config.Workspaces[0].Cards.Contains(lastCard.Id))
-            _config.Workspaces[0].Cards.Add(lastCard.Id);
+
+        var cardId = _config.Cards[^1].Id;
+        if (!_config.Workspaces[0].Cards.Contains(cardId))
+            _config.Workspaces[0].Cards.Add(cardId);
     }
 
-    #endregion
+    /// <summary>
+    /// 即时生效型操作统一走这里：
+    /// - 应用主题/强调色
+    /// - 保存配置
+    /// - 通知主窗口刷新运行态
+    /// - 更新状态栏文案
+    /// </summary>
+    private void ApplyLiveChanges(string statusMessage)
+    {
+        ThemeManager.ApplyToAllWindows(_config.Settings.ThemeEnum, _config.Settings.AccentColor);
+        _configService.Save(_config);
+        _onApply(_config);
+        StatusText.Text = statusMessage;
+    }
 
-    #region 保存与导出
-
+    /// <summary>
+    /// 点击“保存设置”时的显式保存入口。
+    /// 和即时生效不同，这里更像一次人工确认。
+    /// </summary>
     private void ApplySettings()
     {
-        // 保存配置
         _configService.Save(_config);
-
-        // 应用主题 + 强调色到所有窗口
         ThemeManager.ApplyToAllWindows(_config.Settings.ThemeEnum, _config.Settings.AccentColor);
-
-        // 通知 MainWindow 更新所有窗口
-        _onApply?.Invoke(_config);
-        StatusText.Text = "✅ 设置已保存";
+        _onApply(_config);
+        StatusText.Text = "Settings saved.";
     }
 
     private void OnExportConfig()
     {
         var dialog = new SaveFileDialog
         {
-            Title = "导出配置文件",
+            Title = "Export config",
             FileName = $"DeskFlow_config_{DateTime.Now:yyyyMMdd}.json",
-            Filter = "JSON 文件 (*.json)|*.json"
+            Filter = "JSON (*.json)|*.json"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
         {
-            try
-            {
-                var src = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "DeskFlow", "config.json"
-                );
-                File.Copy(src, dialog.FileName, overwrite: true);
-                StatusText.Text = $"✅ 已导出到: {dialog.FileName}";
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"导出失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+            var source = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DeskFlow",
+                "config.json");
+            File.Copy(source, dialog.FileName, overwrite: true);
+            StatusText.Text = $"Exported to {dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Export failed: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    #endregion
-
-    #region 辅助
-
+    /// <summary>
+    /// 状态栏主要用于给用户一个当前配置规模的快速摘要。
+    /// </summary>
     private void UpdateStatusBar()
     {
-        var mapping = _config.Cards.Count(c => c.CardType == "mapping");
-        var target = _config.Cards.Count(c => c.CardType == "target");
-        var temp = _config.Cards.Count(c => c.CardType == "temp");
-        StatusText.Text = $"共 {_config.Cards.Count} 张卡片（映射 {mapping} / 目标 {target} / 临时 {temp}）";
+        var mapping = _config.Cards.Count(card => card.CardType == "mapping");
+        var target = _config.Cards.Count(card => card.CardType == "target");
+        var temp = _config.Cards.Count(card => card.CardType == "temp");
+        StatusText.Text = $"Cards: {_config.Cards.Count} | mapping {mapping} | target {target} | temp {temp}";
     }
 
+    private void EditGlobalHotkey(string label, Func<string?> getter, Action<string?> setter)
+    {
+        if (!TryPromptHotkey(label, getter(), out var normalized))
+            return;
+
+        setter(normalized);
+        LoadDockSettings();
+        ApplyLiveChanges($"Updated hotkey: {label}.");
+    }
+
+    private void ClearGlobalHotkey(Action clearAction)
+    {
+        clearAction();
+        LoadDockSettings();
+        ApplyLiveChanges("Cleared global hotkey.");
+    }
+
+    /// <summary>
+    /// 弹出快捷键输入框，并在保存前做格式归一化。
+    /// 统一入口能保证全局热键和单项热键使用同一套规则。
+    /// </summary>
+    private static bool TryPromptHotkey(string title, string? currentValue, out string? normalized)
+    {
+        var input = new TextInputDialog(title, "Hotkey:", currentValue ?? string.Empty);
+        if (input.ShowDialog() != true)
+        {
+            normalized = null;
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(input.InputText))
+        {
+            normalized = null;
+            return true;
+        }
+
+        if (HotkeyService.TryNormalizeHotkey(input.InputText, out normalized, out var error))
+            return true;
+
+        MessageBox.Show(
+            $"{error}\n\nExamples: Ctrl+Alt+1, Ctrl+Shift+P, Win+F8",
+            "Hotkey format",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+        return false;
+    }
+
+    /// <summary>
+    /// 从外观页里找出颜色按钮。
+    /// 颜色按钮本身没有逐个命名，因此按 Tag 约定收集。
+    /// </summary>
     private IEnumerable<Button> GetColorButtons()
     {
-        // 遍历外观页的颜色按钮（父容器是 StackPanel，外观页是 PageAppearance）
-        var stack = FindVisualChild<StackPanel>(PageAppearance);
-        if (stack == null) yield break;
-        foreach (var child in stack.Children)
-            if (child is Button btn && btn.Tag is string s && s.StartsWith("#"))
-                yield return btn;
+        var stackPanel = FindVisualChild<StackPanel>(PageAppearance);
+        if (stackPanel == null)
+            yield break;
+
+        foreach (var child in stackPanel.Children)
+        {
+            if (child is Button button && button.Tag is string value && value.StartsWith('#'))
+                yield return button;
+        }
     }
 
-    private static T? FindVisualChild<T>(DependencyObject parent, string? childName = null) where T : DependencyObject
+    /// <summary>
+    /// 递归向下查找可视树中的某类子控件。
+    /// </summary>
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
     {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
         {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T t && (childName == null || (child is FrameworkElement fe && fe.Name == childName)))
-                return t;
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T typedChild)
+                return typedChild;
 
-            var found = FindVisualChild<T>(child, childName);
-            if (found != null) return found;
+            var nested = FindVisualChild<T>(child);
+            if (nested != null)
+                return nested;
         }
+
         return null;
     }
 
-    #endregion
+    /// <summary>
+    /// 从事件源一路向上查找指定类型的祖先控件。
+    /// 事件代理模式里会频繁用到这个辅助方法。
+    /// </summary>
+    private static T? FindAncestor<T>(DependencyObject? child) where T : DependencyObject
+    {
+        while (child != null)
+        {
+            if (child is T typed)
+                return typed;
 
-    #region 窗口拖拽
+            child = VisualTreeHelper.GetParent(child);
+        }
 
-    /// <summary>标题栏拖拽移动窗口</summary>
+        return null;
+    }
+
     private void OnTitleBarDrag(object sender, MouseButtonEventArgs e)
     {
         if (e.LeftButton == MouseButtonState.Pressed)
-        {
             DragMove();
-        }
     }
-
-    #endregion
 }

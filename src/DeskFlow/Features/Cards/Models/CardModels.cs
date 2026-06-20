@@ -72,6 +72,12 @@ public class CardModel
     [JsonPropertyName("opacity")]
     public double Opacity { get; set; } = 0.78;
 
+    [JsonPropertyName("accentColor")]
+    public string AccentColor { get; set; } = "#2563EB";
+
+    [JsonPropertyName("appearanceStyle")]
+    public string AppearanceStyle { get; set; } = "glass";
+
     /// <summary>是否启用毛玻璃效果</summary>
     [JsonPropertyName("acrylic")]
     public bool Acrylic { get; set; } = true;

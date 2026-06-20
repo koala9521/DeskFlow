@@ -31,6 +31,7 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
     public event Action<FloatingCard>? CardClosed;
     public event Action<FloatingCard>? CardChanged;
+    public event Action<FloatingCard>? CardDeleteRequested;
 
     #region 绑定属性
 
@@ -45,6 +46,21 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
     public string TypeLabelText => _model.IsTarget ? "目标收纳盒" : _model.IsTemp ? "临时文件卡" : "映射收纳盒";
 
     public string CollapseIcon => _isCollapsed ? "□" : "─";
+
+    public Brush AccentBrush => BuildAccentBrush(alpha: 0xFF);
+
+    public Brush AccentSoftBrush => BuildAccentBrush(alpha: _model.AppearanceStyle == "solid" ? (byte)0x88 : (byte)0x33);
+
+    public Brush CardBackgroundBrush => BuildCardBackgroundBrush();
+
+    public Brush CardBorderBrush => BuildCardBorderBrush();
+
+    public Thickness CardBorderThickness => _model.AppearanceStyle switch
+    {
+        "outline" => new Thickness(2),
+        "solid" => new Thickness(1.5),
+        _ => new Thickness(1),
+    };
 
     public bool IsCollapsed
     {
@@ -90,6 +106,7 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
         CardName = model.Name;
         TypeLabel.Text = TypeLabelText;
+        ApplyAppearance();
 
         // 目标收纳盒显示绑定路径
         if (model.IsTarget && !string.IsNullOrWhiteSpace(model.BindPath))
@@ -193,6 +210,67 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         };
 
         NotifyChanged();
+    }
+
+    private void ApplyAppearance()
+    {
+        OnPropertyChanged(nameof(AccentBrush));
+        OnPropertyChanged(nameof(AccentSoftBrush));
+        OnPropertyChanged(nameof(CardBackgroundBrush));
+        OnPropertyChanged(nameof(CardBorderBrush));
+        OnPropertyChanged(nameof(CardBorderThickness));
+    }
+
+    private SolidColorBrush BuildAccentBrush(byte alpha)
+    {
+        var color = ParseAccentColor(_model.AccentColor);
+        var brush = new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B));
+        brush.Freeze();
+        return brush;
+    }
+
+    private SolidColorBrush BuildCardBackgroundBrush()
+    {
+        var accent = ParseAccentColor(_model.AccentColor);
+        Color backgroundColor = _model.AppearanceStyle switch
+        {
+            "solid" => Color.FromArgb(0x8C, accent.R, accent.G, accent.B),
+            "outline" => Color.FromArgb(0xCC, 0x14, 0x18, 0x22),
+            _ => Color.FromArgb(0xB8, 0x1E, 0x1E, 0x2D),
+        };
+
+        var brush = new SolidColorBrush(backgroundColor);
+        brush.Freeze();
+        return brush;
+    }
+
+    private SolidColorBrush BuildCardBorderBrush()
+    {
+        var accent = ParseAccentColor(_model.AccentColor);
+        Color borderColor = _model.AppearanceStyle switch
+        {
+            "solid" => Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF),
+            "outline" => Color.FromArgb(0xFF, accent.R, accent.G, accent.B),
+            _ => Color.FromArgb(0x99, accent.R, accent.G, accent.B),
+        };
+
+        var brush = new SolidColorBrush(borderColor);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static Color ParseAccentColor(string? colorHex)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(colorHex))
+                return (Color)ColorConverter.ConvertFromString(colorHex);
+        }
+        catch
+        {
+        }
+
+        return (Color)ColorConverter.ConvertFromString("#2563EB");
     }
 
     #endregion
@@ -588,7 +666,7 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         var dir = GetTempStoragePath();
         if (!Directory.Exists(dir)) return;
 
-        var files = Directory.GetFiles(dir);
+        var files = Directory.GetFiles(dir).Concat(Directory.GetDirectories(dir));
         _model.Items.Clear();
         foreach (var f in files)
             _model.Items.Add(CardItem.FromPath(f));
@@ -597,13 +675,46 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
     private void OnSyncContentChanged(string cardId)
     {
-        if (cardId == _model.Id)
-            Dispatcher.Invoke(() => SyncFromDirectory());
+        if (cardId != _model.Id) return;
+
+        // 窗口已关闭时 Dispatcher 已关闭，跳过同步避免 TaskCanceledException
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+
+        // 用 BeginInvoke 非阻塞投递到 UI 线程，不阻塞定时器回调线程
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(SyncFromDirectory));
     }
 
     #endregion
 
     #region 添加项目
+
+    private void OnCardDragEnter(object sender, DragEventArgs e) => SetFileDropEffect(e);
+
+    private void OnCardDragOver(object sender, DragEventArgs e) => SetFileDropEffect(e);
+
+    private async void OnCardDrop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
+        if (paths is { Length: > 0 })
+            await AddPathsToCard(paths);
+
+        e.Handled = true;
+    }
+
+    private static void SetFileDropEffect(DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
 
     private void OnAddItemClick(object sender, RoutedEventArgs e)
     {
@@ -675,39 +786,72 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
         if (dialog.ShowDialog() != true) return;
 
-        foreach (var filePath in dialog.FileNames)
+        await AddPathsToCard(dialog.FileNames);
+    }
+
+    private async System.Threading.Tasks.Task AddPathsToCard(IEnumerable<string> paths)
+    {
+        var failures = new List<string>();
+
+        foreach (var filePath in paths)
         {
+            if (!File.Exists(filePath) && !Directory.Exists(filePath))
+            {
+                failures.Add($"{filePath}：路径不存在");
+                continue;
+            }
+
             if (_model.IsTarget && _model.IsBound)
             {
                 var syncMode = _model.SyncMode == "move" ? SyncMode.Move : SyncMode.Copy;
-                var destPath = await _syncService.AddFileToTargetCard(_model.Id, filePath, syncMode);
+                var destPath = await _syncService.AddPathToTargetCard(_model.Id, filePath, syncMode);
                 if (destPath != null)
                     _model.Items.Add(CardItem.FromPath(destPath));
+                else
+                    failures.Add($"{filePath}：复制到目标目录失败");
             }
             else if (_model.IsTemp)
             {
                 var destDir = GetTempStoragePath();
-                var destPath = Path.Combine(destDir, Path.GetFileName(filePath));
-                try { File.Copy(filePath, destPath, overwrite: true); } catch { }
-                _model.Items.Add(CardItem.FromPath(destPath));
+                var destPath = Path.Combine(destDir, Path.GetFileName(filePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+                try
+                {
+                    if (File.Exists(filePath))
+                        File.Copy(filePath, destPath, overwrite: true);
+                    else
+                        CopyDirectory(filePath, destPath, overwrite: true);
+                    _model.Items.Add(CardItem.FromPath(destPath));
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{filePath}：{ex.Message}");
+                }
             }
             else
             {
                 _model.Items.Add(CardItem.FromPath(filePath));
             }
         }
+
         ReloadItems();
         NotifyChanged();
+
+        if (failures.Count > 0)
+        {
+            MessageBox.Show(
+                "部分项目添加失败：\n\n" + string.Join("\n", failures.Take(6)),
+                "添加项目",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
-    private void AddFolderItem()
+    private async void AddFolderItem()
     {
         var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "选择文件夹" };
         if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
         {
-            _model.Items.Add(CardItem.FromPath(dialog.SelectedPath));
-            ReloadItems();
-            NotifyChanged();
+            await AddPathsToCard(new[] { dialog.SelectedPath });
         }
     }
 
@@ -733,7 +877,7 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         }
 
         var fileList = string.Join("\n", _model.Items
-            .Where(i => i.TargetPath != null && File.Exists(i.TargetPath))
+            .Where(i => i.TargetPath != null && (File.Exists(i.TargetPath) || Directory.Exists(i.TargetPath)))
             .Select(i => $"  • {i.Name}"));
 
         var result = MessageBox.Show(
@@ -746,12 +890,27 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
         foreach (var item in _model.Items)
         {
-            if (item.TargetPath != null && File.Exists(item.TargetPath))
+            if (item.TargetPath == null) continue;
+            try
             {
-                try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.TargetPath,
-                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
-                catch { }
+                if (File.Exists(item.TargetPath))
+                {
+                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(
+                        item.TargetPath,
+                        Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                        Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                }
+                else if (Directory.Exists(item.TargetPath))
+                {
+                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(
+                        item.TargetPath,
+                        Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                        Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[FloatingCard] 清理临时项目失败: {ex.Message}");
             }
         }
         _model.Items.Clear();
@@ -779,16 +938,22 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
         foreach (var item in _model.Items.ToList())
         {
-            if (item.TargetPath != null && File.Exists(item.TargetPath))
+            if (item.TargetPath != null && (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath)))
             {
                 try
                 {
-                    var dest = Path.Combine(destDir, Path.GetFileName(item.TargetPath));
-                    File.Move(item.TargetPath, dest, overwrite: false);
+                    var dest = Path.Combine(destDir, Path.GetFileName(item.TargetPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+                    if (File.Exists(item.TargetPath))
+                        File.Move(item.TargetPath, dest, overwrite: false);
+                    else
+                        Directory.Move(item.TargetPath, dest);
                     _model.Items.Remove(item);
                     moved++;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[FloatingCard] 转移临时项目失败: {ex.Message}");
+                }
             }
         }
 
@@ -800,6 +965,23 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
 
         ReloadItems();
         NotifyChanged();
+    }
+
+    private static void CopyDirectory(string sourceDir, string destDir, bool overwrite)
+    {
+        Directory.CreateDirectory(destDir);
+
+        foreach (var file in Directory.GetFiles(sourceDir))
+        {
+            var destFile = Path.Combine(destDir, Path.GetFileName(file));
+            File.Copy(file, destFile, overwrite);
+        }
+
+        foreach (var directory in Directory.GetDirectories(sourceDir))
+        {
+            var destSubDir = Path.Combine(destDir, Path.GetFileName(directory));
+            CopyDirectory(directory, destSubDir, overwrite);
+        }
     }
 
     #endregion
@@ -932,6 +1114,28 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
         changeType.Items.Add(toTemp);
         menu.Items.Add(changeType);
 
+        var colorMenu = new MenuItem
+        {
+            Header = "卡片颜色",
+            Icon = new TextBlock { Text = "🎨", Margin = new Thickness(0,0,4,0) }
+        };
+        AddAccentColorItem(colorMenu, "蓝色", "#2563EB");
+        AddAccentColorItem(colorMenu, "青绿", "#0F766E");
+        AddAccentColorItem(colorMenu, "橙色", "#C2410C");
+        AddAccentColorItem(colorMenu, "红色", "#B91C1C");
+        AddAccentColorItem(colorMenu, "靛蓝", "#4F46E5");
+        menu.Items.Add(colorMenu);
+
+        var styleMenu = new MenuItem
+        {
+            Header = "卡片样式",
+            Icon = new TextBlock { Text = "◫", Margin = new Thickness(0,0,4,0) }
+        };
+        AddAppearanceStyleItem(styleMenu, "玻璃", "glass");
+        AddAppearanceStyleItem(styleMenu, "纯色", "solid");
+        AddAppearanceStyleItem(styleMenu, "线框", "outline");
+        menu.Items.Add(styleMenu);
+
         // ── 临时文件卡：自定义存储路径 ──
         if (_model.IsTemp)
         {
@@ -1008,10 +1212,61 @@ public partial class FloatingCard : Window, INotifyPropertyChanged
             Foreground = (Brush)FindResource("DangerBrush"),
             Icon = new TextBlock { Text = "🗑", Margin = new Thickness(0,0,4,0) }
         };
-        delete.Click += (s, args) => Close();
+        delete.Click += (s, args) =>
+        {
+            var result = MessageBox.Show(
+                $"确定删除“{_model.Name}”吗？\n卡片内的快捷方式不受影响。",
+                "删除卡片",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (result == MessageBoxResult.Yes)
+                CardDeleteRequested?.Invoke(this);
+        };
         menu.Items.Add(delete);
 
         menu.IsOpen = true;
+    }
+
+    private void AddAccentColorItem(ItemsControl menu, string label, string colorHex)
+    {
+        var item = new MenuItem
+        {
+            Header = label,
+            IsCheckable = true,
+            IsChecked = string.Equals(_model.AccentColor, colorHex, StringComparison.OrdinalIgnoreCase),
+            Icon = new Border
+            {
+                Width = 12,
+                Height = 12,
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(ParseAccentColor(colorHex)),
+                Margin = new Thickness(0, 0, 4, 0)
+            }
+        };
+        item.Click += (_, _) =>
+        {
+            _model.AccentColor = colorHex;
+            ApplyAppearance();
+            NotifyChanged();
+        };
+        menu.Items.Add(item);
+    }
+
+    private void AddAppearanceStyleItem(ItemsControl menu, string label, string style)
+    {
+        var item = new MenuItem
+        {
+            Header = label,
+            IsCheckable = true,
+            IsChecked = string.Equals(_model.AppearanceStyle, style, StringComparison.OrdinalIgnoreCase)
+        };
+        item.Click += (_, _) =>
+        {
+            _model.AppearanceStyle = style;
+            ApplyAppearance();
+            NotifyChanged();
+        };
+        menu.Items.Add(item);
     }
 
     #endregion

@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly ConfigService _configService;
     private readonly FileSyncService _syncService;
     private readonly CardManager _cardManager;
+    private readonly HotkeyService _hotkeyService;
     private DeskFlowConfig _config = new();
 
     private DockBar? _dockBar;
@@ -31,7 +32,9 @@ public partial class MainWindow : Window
         _configService = new ConfigService();
         _syncService = new FileSyncService(_configService);
         _cardManager = new CardManager(_configService, _syncService);
+        _hotkeyService = new HotkeyService(new WindowInteropHelper(this).EnsureHandle());
         _cardManager.CardsChanged += () => { SaveConfig(); RefreshCardThumbnails(); };
+        _cardManager.CardDeleted += RemoveCardFromConfig;
 
         // 自动保存：每 30 秒
         _autoSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
@@ -53,6 +56,8 @@ public partial class MainWindow : Window
             InitDockBar();
             _cardManager.LoadFromConfig(_config.Cards);
             RefreshCardThumbnails();
+            ApplyHotkeys(showErrors: false);
+            Dispatcher.BeginInvoke(OpenSettingsPanel, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 
             AppDomain.CurrentDomain.ProcessExit += (_, _) => SaveConfig();
         }
@@ -210,6 +215,7 @@ public partial class MainWindow : Window
         // 重建卡片（配置变更后）
         _cardManager.RebuildAll(_config.Cards);
         _configService.Save(_config);
+        ApplyHotkeys(showErrors: true);
     }
 
     #endregion
@@ -221,6 +227,19 @@ public partial class MainWindow : Window
         var card = _cardManager.CreateNew(cardType);
         _config.Cards.Add(card.Model);
         SaveConfig();
+    }
+
+    private void RemoveCardFromConfig(string cardId)
+    {
+        var card = _config.Cards.FirstOrDefault(c => c.Id == cardId);
+        if (card != null)
+            _config.Cards.Remove(card);
+
+        foreach (var workspace in _config.Workspaces)
+            workspace.Cards.Remove(cardId);
+
+        SaveConfig();
+        RefreshCardThumbnails();
     }
 
     #endregion
@@ -235,6 +254,47 @@ public partial class MainWindow : Window
             _config.DockBar.AutoHide = _dockBar.AutoHideEnabled;
         }
         _configService.Save(_config);
+    }
+
+    private void ApplyHotkeys(bool showErrors)
+    {
+        var bindings = new List<(string label, string? hotkey, Action action)>
+        {
+            ("打开控制面板", _config.Settings.OpenPanelHotkey, OpenSettingsPanel),
+            ("显示/隐藏全部卡片", _config.Settings.ToggleCardsHotkey, () => _cardManager.ToggleVisibility())
+        };
+
+        bindings.AddRange(_config.DockBar.Items.Select(item =>
+            ($"侧边栏项目 {item.Name}", item.Hotkey, (Action)(() => LaunchTarget(item.TargetPath)))));
+
+        var failures = _hotkeyService.ApplyBindings(bindings);
+        if (showErrors && failures.Count > 0)
+        {
+            MessageBox.Show(
+                "以下快捷键未能生效：\n\n" + string.Join("\n", failures),
+                "快捷键注册",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private static void LaunchTarget(string targetPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+            return;
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = targetPath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.LogError($"快捷键启动失败: {targetPath}", ex);
+        }
     }
 
     #endregion
@@ -271,6 +331,7 @@ public partial class MainWindow : Window
         SaveConfig();
         _cardManager.Dispose();
         _syncService.Dispose();
+        _hotkeyService.Dispose();
         _trayIcon?.Dispose();
         Application.Current.Shutdown();
     }
@@ -280,6 +341,7 @@ public partial class MainWindow : Window
         SaveConfig();
         _cardManager.Dispose();
         _syncService.Dispose();
+        _hotkeyService.Dispose();
         _trayIcon?.Dispose();
     }
 

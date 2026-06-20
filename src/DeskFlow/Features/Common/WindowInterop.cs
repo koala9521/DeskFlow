@@ -203,5 +203,18 @@ public static class WindowInterop
         return new System.Windows.Rect(primary.Left, primary.Top, primary.Width, primary.Height);
     }
 
+    public static System.Windows.Rect GetNearestScreenBounds(double left, double top, double width, double height)
+    {
+        var windowRect = new System.Drawing.Rectangle(
+            (int)Math.Round(left),
+            (int)Math.Round(top),
+            Math.Max(1, (int)Math.Round(width)),
+            Math.Max(1, (int)Math.Round(height)));
+
+        var screen = System.Windows.Forms.Screen.FromRectangle(windowRect);
+        var bounds = screen.Bounds;
+        return new System.Windows.Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+    }
+
     #endregion
 }

@@ -16,7 +16,7 @@
 
     <Grid x:Name="RootGrid">
         <!-- 背景层（DWM 效果覆盖） -->
-        <Border x:Name="BackdropBorder" Background="#CC1E1E2D">
+        <Border x:Name="BackdropBorder" Background="{DynamicResource WindowSurfaceBrush}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Style.Triggers>
@@ -31,7 +31,7 @@
         </Border>
 
         <!-- 拖拽高亮遮罩（默认隐藏） -->
-        <Border x:Name="DragHighlight" Background="#338B5CF6" Visibility="Collapsed" CornerRadius="8" Margin="2" />
+        <Border x:Name="DragHighlight" Background="{DynamicResource WindowSubtleBrush}" Visibility="Collapsed" CornerRadius="8" Margin="2" />
 
         <!-- 拖动排序插入指示器 -->
         <Border x:Name="DropIndicator" Background="{StaticResource AccentBrush}" Visibility="Collapsed"
@@ -122,7 +122,7 @@
                                                 <!-- 卡片本体：带边框 → 模拟卡片立框效果 -->
                                                 <Border Width="44" Height="50"
                                                         CornerRadius="8"
-                                                        Background="#2A1E1E2D"
+                                                        Background="{DynamicResource WindowPanelBrush}"
                                                         BorderBrush="{StaticResource AccentBrush}"
                                                         BorderThickness="1.5">
                                                     <Border.Effect>

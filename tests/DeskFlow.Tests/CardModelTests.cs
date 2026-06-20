@@ -26,6 +26,15 @@ public class CardModelTests
     }
 
     [Fact]
+    public void CardModel_WithTempType_IsTemp()
+    {
+        var card = new CardModel { CardType = "temp" };
+        Assert.True(card.IsTemp);
+        Assert.False(card.IsMapped);
+        Assert.False(card.IsTarget);
+    }
+
+    [Fact]
     public void CardModel_IsBound_ReturnsFalse_WhenNoBindPath()
     {
         var card = new CardModel { CardType = "target" };
@@ -58,6 +67,14 @@ public class CardModelTests
         var card = new CardModel();
         Assert.NotNull(card.Items);
         Assert.Empty(card.Items);
+    }
+
+    [Fact]
+    public void CardModel_DefaultAppearance_IsSingleColorGlass()
+    {
+        var card = new CardModel();
+        Assert.Equal("#2563EB", card.AccentColor);
+        Assert.Equal("glass", card.AppearanceStyle);
     }
 
     [Fact]

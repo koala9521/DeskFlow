@@ -15,6 +15,7 @@ public class FileSyncService : IDisposable
     // 防抖：防止文件事件重复触发
     private readonly HashSet<string> _pendingEvents = new();
     private readonly Timer? _debounceTimer;
+    private volatile bool _disposed; // Dispose 标记，阻止释放后的回调执行
 
     public event Action<string>? CardContentChanged;
 
@@ -76,6 +77,7 @@ public class FileSyncService : IDisposable
 
     private void OnFileEvent(string cardId, string fileName)
     {
+        if (_disposed) return; // 释放后不再收集事件
         lock (_pendingEvents)
         {
             _pendingEvents.Add(cardId);
@@ -85,6 +87,8 @@ public class FileSyncService : IDisposable
     /// <summary>防抖处理：收集一段时间内的事件后统一通知</summary>
     private void FlushPendingEvents(object? state)
     {
+        if (_disposed) return; // 释放后的回调直接忽略
+
         HashSet<string> toNotify;
         lock (_pendingEvents)
         {
@@ -99,7 +103,10 @@ public class FileSyncService : IDisposable
     }
 
     /// <summary>将文件复制或移动到目标收纳盒的绑定目录</summary>
-    public async Task<string?> AddFileToTargetCard(string cardId, string sourcePath, SyncMode mode)
+    public Task<string?> AddFileToTargetCard(string cardId, string sourcePath, SyncMode mode) =>
+        AddPathToTargetCard(cardId, sourcePath, mode);
+
+    public async Task<string?> AddPathToTargetCard(string cardId, string sourcePath, SyncMode mode)
     {
         if (!_cards.TryGetValue(cardId, out var card))
             return null;
@@ -107,20 +114,34 @@ public class FileSyncService : IDisposable
         if (string.IsNullOrWhiteSpace(card.BindPath) || !Directory.Exists(card.BindPath))
             return null;
 
-        var fileName = Path.GetFileName(sourcePath);
-        var destPath = Path.Combine(card.BindPath, fileName);
+        var itemName = Path.GetFileName(sourcePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var destPath = Path.Combine(card.BindPath, itemName);
 
         try
         {
             await Task.Run(() =>
             {
-                if (mode == SyncMode.Copy)
-                    File.Copy(sourcePath, destPath, overwrite: true);
-                else if (mode == SyncMode.Move)
-                    File.Move(sourcePath, destPath, overwrite: true);
+                if (File.Exists(sourcePath))
+                {
+                    if (mode == SyncMode.Copy)
+                        File.Copy(sourcePath, destPath, overwrite: true);
+                    else if (mode == SyncMode.Move)
+                        File.Move(sourcePath, destPath, overwrite: true);
+                }
+                else if (Directory.Exists(sourcePath))
+                {
+                    if (mode == SyncMode.Copy)
+                        CopyDirectory(sourcePath, destPath, overwrite: true);
+                    else if (mode == SyncMode.Move)
+                    {
+                        if (Directory.Exists(destPath))
+                            Directory.Delete(destPath, recursive: true);
+                        Directory.Move(sourcePath, destPath);
+                    }
+                }
             });
 
-            return destPath;
+            return File.Exists(destPath) || Directory.Exists(destPath) ? destPath : null;
         }
         catch (Exception ex)
         {
@@ -138,6 +159,14 @@ public class FileSyncService : IDisposable
             {
                 // 使用 Microsoft.VisualBasic 的文件操作移到回收站
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(
+                    filePath,
+                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin
+                );
+            }
+            else if (Directory.Exists(filePath))
+            {
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(
                     filePath,
                     Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
                     Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin
@@ -171,6 +200,12 @@ public class FileSyncService : IDisposable
 
     public void Dispose()
     {
+        _disposed = true; // ① 先设标记，阻止新回调和已排队回调继续执行
+
+        // ② 停止定时器（不再产生新回调）
+        _debounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+
+        // ③ 停用并释放所有文件监听器
         foreach (var watcher in _watchers.Values)
         {
             watcher.EnableRaisingEvents = false;
@@ -178,6 +213,25 @@ public class FileSyncService : IDisposable
         }
         _watchers.Clear();
         _cards.Clear();
+
+        // ④ 最后释放定时器（此时已无新回调排队）
         _debounceTimer?.Dispose();
+    }
+
+    private static void CopyDirectory(string sourceDir, string destDir, bool overwrite)
+    {
+        Directory.CreateDirectory(destDir);
+
+        foreach (var file in Directory.GetFiles(sourceDir))
+        {
+            var destFile = Path.Combine(destDir, Path.GetFileName(file));
+            File.Copy(file, destFile, overwrite);
+        }
+
+        foreach (var directory in Directory.GetDirectories(sourceDir))
+        {
+            var destSubDir = Path.Combine(destDir, Path.GetFileName(directory));
+            CopyDirectory(directory, destSubDir, overwrite);
+        }
     }
 }

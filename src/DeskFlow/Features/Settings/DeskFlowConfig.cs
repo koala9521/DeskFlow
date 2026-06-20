@@ -6,8 +6,10 @@ namespace DeskFlow.Features.Settings;
 /// <summary>根配置</summary>
 public class DeskFlowConfig
 {
+    public const int CurrentVersion = 3;
+
     [JsonPropertyName("version")]
-    public int Version { get; set; } = 2;
+    public int Version { get; set; } = CurrentVersion;
 
     [JsonPropertyName("workspaces")]
     public List<Workspace> Workspaces { get; set; } = new();
@@ -65,8 +67,8 @@ public class DeskFlowConfig
                 AutoHide = true,
                 Items = new List<DockItem>
                 {
-                    new() { Name = "文件资源管理器", TargetPath = "explorer.exe", Hotkey = "CapsLock+1" },
-                    new() { Name = "终端", TargetPath = "wt.exe", Hotkey = "CapsLock+2" },
+                    new() { Name = "文件资源管理器", TargetPath = "explorer.exe", Hotkey = null },
+                    new() { Name = "终端", TargetPath = "wt.exe", Hotkey = null },
                 }
             }
         };
@@ -140,10 +142,16 @@ public class AppSettings
     public string Theme { get; set; } = "liquid-glass";
 
     [JsonPropertyName("accentColor")]
-    public string AccentColor { get; set; } = "#8B5CF6";
+    public string AccentColor { get; set; } = "#2563EB";
 
     [JsonPropertyName("acrylicOpacity")]
     public double AcrylicOpacity { get; set; } = 0.25;
+
+    [JsonPropertyName("openPanelHotkey")]
+    public string? OpenPanelHotkey { get; set; }
+
+    [JsonPropertyName("toggleCardsHotkey")]
+    public string? ToggleCardsHotkey { get; set; }
 
     /// <summary>解析主题枚举</summary>
     [JsonIgnore]

@@ -19,12 +19,14 @@ namespace DeskFlow.Controls;
 /// </summary>
 public partial class DockBar : Window, INotifyPropertyChanged
 {
+    private const double CollapsedThickness = 10;
     private readonly DispatcherTimer _autoHideTimer;
     private bool _isExpanded = true;
     private string _dockPosition = "left";
     private double _dockWidth = 64;
     private bool _autoHideEnabled;
     private IntPtr _windowHandle;
+    private Storyboard? _activeLayoutStoryboard;
 
     /// <summary>侧边栏项目列表（带图标绑定）</summary>
     public ObservableCollection<DockItemViewModel> Items { get; } = new();
@@ -85,13 +87,17 @@ public partial class DockBar : Window, INotifyPropertyChanged
         InitializeComponent();
         DataContext = this;
 
-        _autoHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _autoHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _autoHideTimer.Tick += OnAutoHideTick;
 
         Loaded += OnLoaded;
         ContentRendered += OnContentRendered;
         MouseEnter += OnMouseEnter;
         MouseLeave += OnMouseLeave;
+
+        // 卡片缩略图内部拖放：标记为内部 drop，不触发拖出事件
+        CardThumbnailList.Drop += OnThumbnailInternalDrop;
+        CardThumbnailList.PreviewDragOver += OnThumbnailPreviewDragOver;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -101,6 +107,7 @@ public partial class DockBar : Window, INotifyPropertyChanged
         // 应用主题
         var configService = new ConfigService();
         var config = configService.Load();
+        ThemeManager.ApplyToAllWindows(config.Settings.ThemeEnum, config.Settings.AccentColor);
         ThemeManager.ApplyTheme(this, config.Settings.ThemeEnum);
 
         // 初始布局方向
@@ -131,11 +138,12 @@ public partial class DockBar : Window, INotifyPropertyChanged
     /// <summary>根据停靠位置重新定位窗口，完美贴合屏幕边缘</summary>
     public void RepositionWindow()
     {
-        BeginAnimation(WidthProperty, null);
-        BeginAnimation(HeightProperty, null);
+        StopActiveAnimations();
 
         // Screen.Bounds 是物理像素，WPF Window 坐标是 DIP，需转换
-        var screenBounds = WindowInterop.GetCursorScreenBounds();
+        var currentWidth = Width > 0 ? Width : (_dockPosition is "left" or "right" ? _dockWidth : SystemParameters.PrimaryScreenWidth / GetDpiScale());
+        var currentHeight = Height > 0 ? Height : (_dockPosition is "left" or "right" ? SystemParameters.PrimaryScreenHeight / GetDpiScale() : _dockWidth);
+        var screenBounds = WindowInterop.GetNearestScreenBounds(Left, Top, currentWidth, currentHeight);
         double dpi = GetDpiScale();
 
         double dipLeft = screenBounds.Left / dpi;
@@ -144,24 +152,25 @@ public partial class DockBar : Window, INotifyPropertyChanged
         double dipHeight = screenBounds.Height / dpi;
 
         double x, y, w, h;
+        var targetThickness = _isExpanded ? _dockWidth : CollapsedThickness;
 
         switch (_dockPosition)
         {
             case "left":
                 x = dipLeft; y = dipTop;
-                w = _dockWidth; h = dipHeight;
+                w = targetThickness; h = dipHeight;
                 break;
             case "right":
-                x = dipLeft + dipWidth - _dockWidth; y = dipTop;
-                w = _dockWidth; h = dipHeight;
+                x = dipLeft + dipWidth - targetThickness; y = dipTop;
+                w = targetThickness; h = dipHeight;
                 break;
             case "top":
                 x = dipLeft; y = dipTop;
-                w = dipWidth; h = _dockWidth;
+                w = dipWidth; h = targetThickness;
                 break;
             case "bottom":
-                x = dipLeft; y = dipTop + dipHeight - _dockWidth;
-                w = dipWidth; h = _dockWidth;
+                x = dipLeft; y = dipTop + dipHeight - targetThickness;
+                w = dipWidth; h = targetThickness;
                 break;
             default:
                 return;
@@ -290,69 +299,70 @@ public partial class DockBar : Window, INotifyPropertyChanged
 
     private void UpdateDockLayout()
     {
+        StopActiveAnimations();
         // 终止所有正在运行的动画，避免叠加冲突
         BeginAnimation(WidthProperty, null);
         BeginAnimation(HeightProperty, null);
         BeginAnimation(LeftProperty, null);
         BeginAnimation(TopProperty, null);
 
-        double targetSize = _isExpanded ? _dockWidth : 8;
-        bool isHorizontal = _dockPosition is "left" or "right";
-        double fromSize = isHorizontal ? Width : Height;
+        double targetSize = _isExpanded ? _dockWidth : CollapsedThickness;
+        bool isVerticalDock = _dockPosition is "left" or "right";
+        double fromSize = isVerticalDock ? Width : Height;
 
         if (Math.Abs(fromSize - targetSize) < 0.5)
             return;
 
-        var duration = TimeSpan.FromMilliseconds(250);
-        var easing = new QuadraticEase { EasingMode = EasingMode.EaseInOut };
+        var duration = TimeSpan.FromMilliseconds(_isExpanded ? 160 : 180);
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
 
         // 用 Storyboard 并行执行尺寸 + 位置动画，单个 Completed 收尾
         var sb = new Storyboard();
 
         // 尺寸变化
         var sizeAnim = new DoubleAnimation(fromSize, targetSize, duration) { EasingFunction = easing };
-        Storyboard.SetTargetProperty(sizeAnim, new PropertyPath(isHorizontal ? nameof(Width) : nameof(Height)));
+        Storyboard.SetTargetProperty(sizeAnim, new PropertyPath(isVerticalDock ? nameof(Width) : nameof(Height)));
         sb.Children.Add(sizeAnim);
 
         // 右侧收缩：Left 右移；底部收缩：Top 下移
-        double delta = _dockWidth - targetSize;
+        double delta = targetSize - fromSize;
         double finalLeft = Left;
         double finalTop = Top;
 
-        if (delta > 0)
+        if (_dockPosition == "right" && isVerticalDock)
         {
-            if (_dockPosition == "right" && isHorizontal)
-            {
-                finalLeft = Left + delta;
-                var leftAnim = new DoubleAnimation(Left, finalLeft, duration) { EasingFunction = easing };
-                Storyboard.SetTargetProperty(leftAnim, new PropertyPath(nameof(Left)));
-                sb.Children.Add(leftAnim);
-            }
-            else if (_dockPosition == "bottom" && !isHorizontal)
-            {
-                finalTop = Top + delta;
-                var topAnim = new DoubleAnimation(Top, finalTop, duration) { EasingFunction = easing };
-                Storyboard.SetTargetProperty(topAnim, new PropertyPath(nameof(Top)));
-                sb.Children.Add(topAnim);
-            }
+            finalLeft = Left - delta;
+            var leftAnim = new DoubleAnimation(Left, finalLeft, duration) { EasingFunction = easing };
+            Storyboard.SetTargetProperty(leftAnim, new PropertyPath(nameof(Left)));
+            sb.Children.Add(leftAnim);
+        }
+        else if (_dockPosition == "bottom" && !isVerticalDock)
+        {
+            finalTop = Top - delta;
+            var topAnim = new DoubleAnimation(Top, finalTop, duration) { EasingFunction = easing };
+            Storyboard.SetTargetProperty(topAnim, new PropertyPath(nameof(Top)));
+            sb.Children.Add(topAnim);
         }
 
         // 动画完成：冻结最终值（WPF 动画会保持"动画化"状态）
         sb.Completed += (_, _) =>
         {
-            Width = isHorizontal ? targetSize : Width;
-            Height = isHorizontal ? Height : targetSize;
+            Width = isVerticalDock ? targetSize : Width;
+            Height = isVerticalDock ? Height : targetSize;
             Left = finalLeft;
             Top = finalTop;
+            _activeLayoutStoryboard = null;
         };
 
+        _activeLayoutStoryboard = sb;
         sb.Begin(this, isControllable: true);
     }
 
     private void OnMouseEnter(object sender, MouseEventArgs e)
     {
+        _autoHideTimer.Stop();
         if (_autoHideEnabled && !_isExpanded)
-            IsExpanded = true;
+            ExpandDock();
     }
 
     private void OnMouseLeave(object sender, MouseEventArgs e)
@@ -368,8 +378,30 @@ public partial class DockBar : Window, INotifyPropertyChanged
         if (mousePos.X < 0 || mousePos.Y < 0 ||
             mousePos.X > ActualWidth || mousePos.Y > ActualHeight)
         {
-            IsExpanded = false;
+            CollapseDock();
         }
+    }
+
+    private void ExpandDock()
+    {
+        if (_isExpanded)
+            return;
+
+        IsExpanded = true;
+    }
+
+    private void CollapseDock()
+    {
+        if (!_isExpanded)
+            return;
+
+        IsExpanded = false;
+    }
+
+    private void StopActiveAnimations()
+    {
+        _activeLayoutStoryboard?.Stop(this);
+        _activeLayoutStoryboard = null;
     }
 
     #endregion
@@ -593,17 +625,21 @@ public partial class DockBar : Window, INotifyPropertyChanged
 
     private int GetInsertIndex(Point dropPos)
     {
-        double totalHeight = 0;
+        bool vertical = _dockPosition is "left" or "right";
+        double offset = 0;
         int count = Items.Count;
 
         for (int i = 0; i < count; i++)
         {
             var container = IconList.ItemContainerGenerator.ContainerFromIndex(i) as ContentPresenter;
             if (container == null) break;
-            double itemHeight = container.ActualHeight > 0 ? container.ActualHeight : 54;
-            totalHeight += itemHeight + 6;
-            if (dropPos.Y < totalHeight)
-                return i + 1;
+            double itemSize = vertical
+                ? (container.ActualHeight > 0 ? container.ActualHeight : 54)
+                : (container.ActualWidth > 0 ? container.ActualWidth : 54);
+            var pointer = vertical ? dropPos.Y : dropPos.X;
+            if (pointer < offset + itemSize / 2)
+                return i;
+            offset += itemSize + 6;
         }
         return count;
     }
@@ -616,24 +652,40 @@ public partial class DockBar : Window, INotifyPropertyChanged
             return;
         }
 
-        double yPos = 0;
+        bool vertical = _dockPosition is "left" or "right";
+        double offset = 0;
         for (int i = 0; i < index && i < Items.Count; i++)
         {
             var container = IconList.ItemContainerGenerator.ContainerFromIndex(i) as ContentPresenter;
             if (container != null)
-                yPos += container.ActualHeight + 6;
+                offset += (vertical ? container.ActualHeight : container.ActualWidth) + 6;
             else
-                yPos += 54 + 6;
+                offset += 54 + 6;
         }
 
         if (index == 0)
-            yPos = 0;
+            offset = 0;
         else if (index >= Items.Count)
         {
-            yPos -= 6;
+            offset -= 6;
         }
 
-        DropIndicator.Margin = new Thickness(2, yPos, 0, 0);
+        if (vertical)
+        {
+            DropIndicator.Width = 4;
+            DropIndicator.Height = 40;
+            DropIndicator.HorizontalAlignment = HorizontalAlignment.Left;
+            DropIndicator.VerticalAlignment = VerticalAlignment.Top;
+            DropIndicator.Margin = new Thickness(2, offset, 0, 0);
+        }
+        else
+        {
+            DropIndicator.Width = 40;
+            DropIndicator.Height = 4;
+            DropIndicator.HorizontalAlignment = HorizontalAlignment.Left;
+            DropIndicator.VerticalAlignment = VerticalAlignment.Top;
+            DropIndicator.Margin = new Thickness(offset, 2, 0, 0);
+        }
         DropIndicator.Visibility = Visibility.Visible;
     }
 
@@ -669,6 +721,8 @@ public partial class DockBar : Window, INotifyPropertyChanged
 
     private Point _thumbDragStartPoint;
     private bool _thumbIsDragging;
+    /// <summary>标记拖放是否在侧边栏内部完成（避免误触发拖出事件）</summary>
+    private bool _thumbInternalDrop;
 
     private void OnThumbMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -702,14 +756,36 @@ public partial class DockBar : Window, INotifyPropertyChanged
         if (dragVm == null) return;
 
         _thumbIsDragging = true;
+        _thumbInternalDrop = false; // 重置内部 drop 标记
 
         var data = new DataObject("CardThumbnail", dragVm.CardId);
         DragDrop.DoDragDrop(CardThumbnailList, data, DragDropEffects.Move);
 
-        // DoDragDrop 返回后：如果拖到了外部（没有有效 drop 目标），触发拖出事件
-        CardThumbnailDragOut?.Invoke(dragVm.CardId);
+        // 只在真正离开侧边栏（无内部 target 接受 drop）时才触发拖出事件
+        if (!_thumbInternalDrop)
+            CardThumbnailDragOut?.Invoke(dragVm.CardId);
 
         _thumbIsDragging = false;
+    }
+
+    /// <summary>卡片缩略图在侧边栏内部放下 → 标记内部 drop，不触发拖出事件</summary>
+    private void OnThumbnailInternalDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent("CardThumbnail"))
+        {
+            _thumbInternalDrop = true;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>让卡片缩略图所在的列表接受自身格式的拖放，避免 DragLeave 误判</summary>
+    private void OnThumbnailPreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent("CardThumbnail"))
+        {
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+        }
     }
 
     #endregion
@@ -765,16 +841,16 @@ public class CardThumbnailViewModel : INotifyPropertyChanged
     /// <summary>卡片边框颜色（强调色系）</summary>
     public string BorderColorHex => CardType switch
     {
-        "target" => "#3B82F6",  // 蓝色 — 目标收纳盒
-        "temp" => "#F59E0B",    // 黄色 — 临时文件卡
-        _ => "#8B5CF6",         // 紫色 — 映射收纳盒
+        "target" => "#2563EB",
+        "temp" => "#0F766E",
+        _ => "#4F46E5",
     };
 
     public string BorderAccentHex => CardType switch
     {
-        "target" => "#1E40AF",
-        "temp" => "#92400E",
-        _ => "#5B21B6",
+        "target" => "#1D4ED8",
+        "temp" => "#115E59",
+        _ => "#4338CA",
     };
 
     private ImageSource? _iconSource;

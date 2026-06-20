@@ -19,6 +19,7 @@ public class CardManager : IDisposable
 
     /// <summary>卡片列表发生变更时触发（用于通知 MainWindow 保存配置）</summary>
     public event Action? CardsChanged;
+    public event Action<string>? CardDeleted;
 
     /// <summary>当前卡片数量</summary>
     public int Count => _cards.Count;
@@ -48,6 +49,7 @@ public class CardManager : IDisposable
     {
         var card = new FloatingCard(model, _configService, _syncService);
         card.CardClosed += OnCardClosed;
+        card.CardDeleteRequested += OnCardDeleteRequested;
         card.CardChanged += _ => CardsChanged?.Invoke();
         if (!model.IsHidden)
             card.Show();
@@ -146,6 +148,7 @@ public class CardManager : IDisposable
         foreach (var card in _cards.ToList())
         {
             card.CardClosed -= OnCardClosed;
+            card.CardDeleteRequested -= OnCardDeleteRequested;
             card.Close();
         }
         _cards.Clear();
@@ -160,7 +163,19 @@ public class CardManager : IDisposable
 
     private void OnCardClosed(FloatingCard card)
     {
+        card.CardDeleteRequested -= OnCardDeleteRequested;
         _cards.Remove(card);
+        CardsChanged?.Invoke();
+    }
+
+    private void OnCardDeleteRequested(FloatingCard card)
+    {
+        var cardId = card.Model.Id;
+        card.CardClosed -= OnCardClosed;
+        card.CardDeleteRequested -= OnCardDeleteRequested;
+        _cards.Remove(card);
+        card.Close();
+        CardDeleted?.Invoke(cardId);
         CardsChanged?.Invoke();
     }
 
